@@ -279,7 +279,7 @@ function setSyncStatus(text,color=''){
 async function registerFirebaseAdmin(){
   if(!fb.enabled || !fb.uid || !isHost || !hostSessionSecret) return;
   try{
-    await fb.set(fb.ref(fb.db,`tiervote/admins/${fb.uid}`),hostSessionSecret);
+    await fb.set(fb.ref(fb.db,`tiervote_auth/admins/${fb.uid}`),hostSessionSecret);
   }catch(e){}
 }
 
