@@ -20,6 +20,7 @@ h1 b{background:var(--accent);color:#fff;padding:0 8px;border-radius:6px;margin-
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;border:1px solid var(--line);background:var(--panel);padding:7px 14px;border-radius:8px}
 button:hover{border-color:var(--muted)}
+button:disabled{opacity:.4;cursor:not-allowed}
 button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
 button.sm{padding:4px 10px;font-size:13px}
 button.danger{border-color:var(--accent);color:var(--accent)}
@@ -32,23 +33,26 @@ button.danger:hover,button.danger-solid{background:var(--accent);border-color:va
 .tier{display:flex;min-height:92px;border-bottom:2px solid var(--line)}
 .tier:last-child{border-bottom:0}
 .label{width:84px;flex:none;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;color:#1b1b1b;text-align:center;padding:4px}
-.drop{flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:3px;padding:3px;background:var(--row);min-height:90px}
+.drop{flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:4px;padding:4px;background:var(--row);min-height:90px}
 .drop.over{outline:2px dashed var(--accent);outline-offset:-4px}
-.pool{margin-top:8px;border:2px solid var(--line);border-radius:10px;background:var(--row);min-height:96px;padding:3px}
+.pool{margin-top:8px;border:2px solid var(--line);border-radius:10px;background:var(--row);min-height:96px;padding:4px}
 .pool-h{margin:18px 0 6px;font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 .pool-h span{color:var(--muted);font-size:13px;font-weight:400}
-.tile{position:relative;width:84px;height:84px;border-radius:4px;overflow:hidden;cursor:grab;user-select:none;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;line-height:1.2;font-weight:500;padding:4px;color:var(--tile-txt);word-break:break-word}
+.tile{position:relative;width:84px;height:84px;border-radius:4px;overflow:hidden;cursor:grab;user-select:none;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;line-height:1.2;font-weight:500;padding:4px;color:var(--tile-txt);word-break:break-word;transition:opacity .15s}
+.tile.dragging{opacity:.4}
+.tile.drop-before{box-shadow:-4px 0 0 0 var(--accent)}
+.tile.drop-after{box-shadow:4px 0 0 0 var(--accent)}
 .res-board .tile{cursor:pointer}
 .res-board .tile:hover{outline:2px solid var(--text);outline-offset:-2px}
-.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.tile .cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);font-size:10px;padding:1px 2px;color:#fff}
+.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.tile .cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);font-size:10px;padding:1px 2px;color:#fff;pointer-events:none}
 .tile.sel{outline:3px solid var(--accent);outline-offset:-3px}
 .tile .sc{position:absolute;bottom:2px;right:2px;z-index:2;background:rgba(0,0,0,.75);color:#fff;border-radius:4px;font-size:10px;padding:0 4px}
 .tile .vc{position:absolute;bottom:2px;left:2px;z-index:2;background:rgba(0,0,0,.6);color:#ddd;border-radius:4px;font-size:9px;padding:0 4px}
 .tile .lk{position:absolute;top:2px;left:2px;z-index:2;background:rgba(0,0,0,.7);color:#fff;border-radius:4px;font-size:11px;padding:0 5px;text-decoration:none}
 .tile .ver{position:absolute;top:2px;right:2px;z-index:2;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--accent);color:#fff;border-radius:4px;font-size:10px;padding:0 4px}
 .vb{background:var(--accent);color:#fff;border-radius:4px;font-size:12px;padding:0 6px}
-.info{margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.info:empty{display:none}.info div{flex-basis:100%;color:var(--muted)}
+.info{margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);padding:8px 12px;border-radius:8px}.info:empty{display:none}.info div{flex-basis:100%;color:var(--muted);font-size:13px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:12px}.modal[hidden]{display:none}
 .card label{display:block;font-size:13px;color:var(--muted);margin-top:8px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:14px}
@@ -153,6 +157,7 @@ const TIERS=[
   {k:'D',c:'#7fbfff',v:1},
   {k:'F',c:'#c7a2ff',v:0}
 ];
+const TIER_KEYS=TIERS.map(t=>t.k);
 const TIER_MAP=Object.fromEntries(TIERS.map(t=>[t.k,t]));
 const VAL_TO_TIER=Object.fromEntries(TIERS.map(t=>[t.v,t]));
 
@@ -187,15 +192,60 @@ if(!lists || !Object.keys(lists).length){
   localStorage.setItem('tv_def_sig',defSig);
 }
 
+function emptyBoard(){
+  return {S:[],A:[],B:[],C:[],D:[],F:[]};
+}
+
 let cur=Object.keys(lists)[0];
 let view='vote';
 let sel=null;
-let place={};
+let boardOrder=emptyBoard();
 let pendingImg=null;
 let voterName=localStorage.getItem('tv_me')||'';
 let compareBase='';
 let confirmAct=null;
 let confirmTimer=null;
+let dragId=null;
+let dropTarget=null; // { refId, pos: 'before'|'after' }
+
+function getTierOf(id){
+  for(const k of TIER_KEYS){
+    if(boardOrder[k].includes(id)) return k;
+  }
+  return null;
+}
+
+function getAllRankedIds(){
+  return TIER_KEYS.flatMap(k=>boardOrder[k]);
+}
+
+function placeItem(id,targetTier,ref=null){
+  if(!id) return;
+  for(const k of TIER_KEYS){
+    boardOrder[k]=boardOrder[k].filter(x=>x!==id);
+  }
+  if(targetTier && boardOrder[targetTier]){
+    const arr=boardOrder[targetTier];
+    if(ref && ref.refId && arr.includes(ref.refId)){
+      const idx=arr.indexOf(ref.refId);
+      arr.splice(ref.pos==='after'?idx+1:idx,0,id);
+    }else{
+      arr.push(id);
+    }
+  }
+}
+
+function nudgeItem(id,dir){
+  const k=getTierOf(id);
+  if(!k) return;
+  const arr=boardOrder[k];
+  const idx=arr.indexOf(id);
+  const next=idx+dir;
+  if(idx<0 || next<0 || next>=arr.length) return;
+  [arr[idx],arr[next]]=[arr[next],arr[idx]];
+  render();
+  showInfo();
+}
 
 function bytesToB64Url(bytes){
   let bin='';
@@ -274,13 +324,18 @@ function applyImportedPayload(data,switchTab=true){
   let voteCount=0;
   if(data.ballots && typeof data.ballots==='object'){
     const bs=getBallots(targetId);
+    const ords=getOrders(targetId);
     Object.entries(data.ballots).forEach(([vName,bObj])=>{
       if(vName && bObj && typeof bObj==='object'){
         bs[vName]=bObj;
+        if(data.orders && Array.isArray(data.orders[vName])){
+          ords[vName]=data.orders[vName];
+        }
         voteCount++;
       }
     });
     saveBallots(bs,targetId);
+    saveOrders(ords,targetId);
   }
   cur=targetId;
   if(switchTab && voteCount>0) view='res';
@@ -309,9 +364,12 @@ function deleteItems(namesToRemove){
   const removeSet=new Set(namesToRemove);
   lists[cur].items=lists[cur].items.filter(i=>!removeSet.has(i.n));
   store.set('tv_lists',lists);
-  namesToRemove.forEach(n=>delete place[n]);
+  for(const k of TIER_KEYS){
+    boardOrder[k]=boardOrder[k].filter(n=>!removeSet.has(n));
+  }
 
   const bs=getBallots();
+  const ords=getOrders();
   let changed=false;
   Object.keys(bs).forEach(v=>{
     namesToRemove.forEach(n=>{
@@ -320,8 +378,14 @@ function deleteItems(namesToRemove){
         changed=true;
       }
     });
+    if(Array.isArray(ords[v])){
+      ords[v]=ords[v].filter(n=>!removeSet.has(n));
+    }
   });
-  if(changed) saveBallots(bs);
+  if(changed){
+    saveBallots(bs);
+    saveOrders(ords);
+  }
 
   if(sel && removeSet.has(sel)) sel=null;
   render();
@@ -346,12 +410,29 @@ function saveBallots(b,listId=cur){
   store.set('tv_ballots_'+listId,b);
 }
 
+function getOrders(listId=cur){
+  return store.get('tv_orders_'+listId,{})||{};
+}
+
+function saveOrders(o,listId=cur){
+  store.set('tv_orders_'+listId,o);
+}
+
 function syncPlaceFromVoter(name){
   const b=getBallots();
+  const ords=getOrders();
+  boardOrder=emptyBoard();
   if(name && b[name]){
-    place={};
-    Object.entries(b[name]).forEach(([itemN,val])=>{
-      if(VAL_TO_TIER[val]) place[itemN]=VAL_TO_TIER[val].k;
+    const savedOrd=Array.isArray(ords[name])?ords[name]:[];
+    const rankIndex=new Map(savedOrd.map((id,idx)=>[id,idx]));
+    const entries=Object.entries(b[name]).filter(([itemN,val])=>VAL_TO_TIER[val] && lists[cur].items.some(i=>i.n===itemN));
+    entries.sort((a,b)=>{
+      const ia=rankIndex.has(a[0])?rankIndex.get(a[0]):9999;
+      const ib=rankIndex.has(b[0])?rankIndex.get(b[0]):9999;
+      return ia-ib;
+    });
+    entries.forEach(([itemN,val])=>{
+      boardOrder[VAL_TO_TIER[val].k].push(itemN);
     });
   }
 }
@@ -388,7 +469,8 @@ function tierBadge(k){
 function tile(it,extra=''){
   const h=hash(it.n)%360;
   const bg=it.img?'':`style="background:hsl(${h} 38% 34%)"`;
-  return `<div class="tile" draggable="${view==='vote'}" data-id="${esc(it.n)}" ${bg} title="${esc(it.n+(it.v?' ['+it.v+']':'')+(it.d?'\n'+it.d:''))}">${it.img?`<img src="${it.img}" alt=""><span class="cap">${esc(it.n)}</span>`:esc(it.n)}${extra}${it.v?`<span class="ver">${esc(it.v)}</span>`:''}${it.url?`<a class="lk" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" title="เปิดบน CurseForge">↗</a>`:''}</div>`;
+  const isSel=view==='vote' && sel===it.n;
+  return `<div class="tile${isSel?' sel':''}" draggable="${view==='vote'}" data-id="${esc(it.n)}" ${bg} title="${esc(it.n+(it.v?' ['+it.v+']':'')+(it.d?'\n'+it.d:''))}">${it.img?`<img src="${it.img}" alt=""><span class="cap">${esc(it.n)}</span>`:esc(it.n)}${extra}${it.v?`<span class="ver">${esc(it.v)}</span>`:''}${it.url?`<a class="lk" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" title="เปิดบน CurseForge">↗</a>`:''}</div>`;
 }
 
 function render(){
@@ -399,17 +481,24 @@ function render(){
     return `<button data-list="${k}" class="${k===cur?'on':''}">${esc(lists[k].name)}${cnt?` (${cnt})`:''}</button>`;
   }).join('')+'<button data-act="newlist">+ สร้างลิสต์ใหม่</button>';
   $('#main').innerHTML=view==='vote'?voteView():resView();
+  if(view==='vote') showInfo();
 }
 
 function voteView(){
   const items=lists[cur].items;
+  const itemMap=new Map(items.map(i=>[i.n,i]));
   const bs=getBallots();
   const voters=Object.keys(bs);
   const cleanName=voterName.trim();
   const alreadyVoted=cleanName && Boolean(bs[cleanName]);
 
-  const board=TIERS.map(t=>`<div class="tier"><div class="label" style="background:${t.c}">${t.k}</div><div class="drop" data-tier="${t.k}">${items.filter(i=>place[i.n]===t.k).map(i=>tile(i)).join('')}</div></div>`).join('');
-  const unplaced=items.filter(i=>!place[i.n]);
+  const board=TIERS.map(t=>{
+    const tierItems=boardOrder[t.k].map(id=>itemMap.get(id)).filter(Boolean);
+    return `<div class="tier"><div class="label" style="background:${t.c}">${t.k}</div><div class="drop" data-tier="${t.k}">${tierItems.map(i=>tile(i)).join('')}</div></div>`;
+  }).join('');
+
+  const placedSet=new Set(getAllRankedIds());
+  const unplaced=items.filter(i=>!placedSet.has(i.n));
   const pool=unplaced.map(i=>tile(i)).join('');
   const isConfirmingUnplaced=confirmAct==='delunplaced';
 
@@ -425,7 +514,7 @@ function voteView(){
   <div class="board">${board}</div>
   <div id="info" class="info"></div>
   <div class="pool-h">
-    <div><b>ไอเทมที่ยังไม่จัด (${unplaced.length})</b> <span style="margin-left:6px">ลากไปวาง หรือแตะไอเทมแล้วแตะแถวที่ต้องการ • คลิกขวาเพื่อแก้ชื่อ/ลบ</span></div>
+    <div><b>ไอเทมที่ยังไม่จัด (${unplaced.length})</b> <span style="margin-left:6px">ลากไปวางแทรกซ้าย/ขวาเพื่อเรียงลำดับใน Tier ได้ • คลิกขวาเพื่อแก้ชื่อ/ลบ</span></div>
     ${unplaced.length?`<button type="button" class="sm ${isConfirmingUnplaced?'danger-solid':'danger'}" data-act="delunplaced">${isConfirmingUnplaced?`ยืนยันลบ ${unplaced.length} รายการออกจากลิสต์?`:`ลบที่ยังไม่จัดทั้งหมด (${unplaced.length})`}</button>`:''}
   </div>
   <div class="pool drop" data-tier="">${pool}</div>
@@ -447,22 +536,32 @@ function voteView(){
 
 function calcStats(){
   const bs=getBallots();
+  const ords=getOrders();
   const voters=Object.keys(bs);
   return lists[cur].items.map(i=>{
     const votes=[];
+    let rankSum=0,rankCnt=0;
     voters.forEach(v=>{
       const val=bs[v][i.n];
       if(val!==undefined && VAL_TO_TIER[val]){
         votes.push({voter:v,val,tier:VAL_TO_TIER[val].k});
+        if(Array.isArray(ords[v])){
+          const rIdx=ords[v].indexOf(i.n);
+          if(rIdx!==-1){
+            rankSum+=rIdx;
+            rankCnt++;
+          }
+        }
       }
     });
     const N=votes.length;
     const avg=N?votes.reduce((s,x)=>s+x.val,0)/N:null;
+    const avgRank=rankCnt?rankSum/rankCnt:9999;
     const min=N?Math.min(...votes.map(x=>x.val)):null;
     const max=N?Math.max(...votes.map(x=>x.val)):null;
     const spread=N>=2?max-min:0;
     const sd=N>=2?Math.sqrt(votes.reduce((s,x)=>s+Math.pow(x.val-avg,2),0)/N):0;
-    return {i,N,avg,votes,min,max,spread,sd};
+    return {i,N,avg,avgRank,votes,min,max,spread,sd};
   });
 }
 
@@ -526,7 +625,9 @@ function resView(){
   </div>`;
 
   const board=TIERS.map(t=>{
-    const g=st.filter(x=>x.avg!==null&&tierOf(x.avg)===t.k).sort((a,b)=>b.avg-a.avg||b.N-a.N);
+    const g=st
+      .filter(x=>x.avg!==null&&tierOf(x.avg)===t.k)
+      .sort((a,b)=>b.avg-a.avg || a.avgRank-b.avgRank || b.N-a.N);
     return `<div class="tier"><div class="label" style="background:${t.c}">${t.k}</div><div class="drop">${g.map(x=>tile(x.i,`<span class="vc">${x.N}คน</span><span class="sc">${x.avg.toFixed(1)}</span>`)).join('')}</div></div>`;
   }).join('');
   const none=st.filter(x=>x.avg===null);
@@ -607,7 +708,7 @@ function resView(){
       ${compHtml}
     </div>
   </div>
-  <p class="note">เทียร์รวมคำนวณจากค่าเฉลี่ยของทุกคนที่โหวต Mod นั้น (S=5, A=4, B=3, C=2, D=1, F=0)</p>`;
+  <p class="note">เทียร์รวมคำนวณจากค่าเฉลี่ยของทุกคนที่โหวต Mod นั้น (S=5, A=4, B=3, C=2, D=1, F=0) หากคะแนนเท่ากันจะเรียงตามลำดับที่กลุ่มจัดไว้</p>`;
 }
 
 function openModDetail(id){
@@ -658,8 +759,18 @@ function showInfo(){
   const el=$('#info');
   if(!el) return;
   const it=sel&&lists[cur].items.find(i=>i.n===sel);
-  el.innerHTML=it?`<b>${esc(it.n)}</b>${it.v?`<span class="vb">${esc(it.v)}</span>`:''}<button class="sm" data-act="edit" data-id="${esc(it.n)}">แก้ไขชื่อ / รายละเอียด / ลบ</button>${it.d?`<div>${esc(it.d)}</div>`:''}`:'';
+  if(!it){el.innerHTML='';return;}
+  const curTier=getTierOf(it.n);
+  const arr=curTier?boardOrder[curTier]:[];
+  const idx=arr.indexOf(it.n);
+  const rankControls=curTier
+    ? `<span class="vb" style="background:var(--text);color:var(--bg)">${curTier} #${idx+1}</span>
+       <button type="button" class="sm" data-act="nudgeleft" ${idx<=0?'disabled':''} title="เลื่อนไปข้างหน้า (ลูกศรซ้าย)">◀ เลื่อนซ้าย</button>
+       <button type="button" class="sm" data-act="nudgeright" ${idx>=arr.length-1?'disabled':''} title="เลื่อนไปข้างหลัง (ลูกศรขวา)">เลื่อนขวา ▶</button>`
+    : '';
+  el.innerHTML=`<b>${esc(it.n)}</b>${it.v?`<span class="vb">${esc(it.v)}</span>`:''}${rankControls}<button class="sm" data-act="edit" data-id="${esc(it.n)}">แก้ไขชื่อ / รายละเอียด / ลบ</button>${it.d?`<div>${esc(it.d)}</div>`:''}`;
 }
+
 function openEdit(id){
   const it=lists[cur].items.find(i=>i.n===id);
   if(!it) return;
@@ -700,11 +811,11 @@ function saveEditItem(){
   store.set('tv_lists',lists);
 
   if(newName!==oldName){
-    if(place[oldName]!==undefined){
-      place[newName]=place[oldName];
-      delete place[oldName];
+    for(const k of TIER_KEYS){
+      boardOrder[k]=boardOrder[k].map(x=>x===oldName?newName:x);
     }
     const bs=getBallots();
+    const ords=getOrders();
     let ballotsChanged=false;
     Object.keys(bs).forEach(v=>{
       if(bs[v][oldName]!==undefined){
@@ -712,8 +823,14 @@ function saveEditItem(){
         delete bs[v][oldName];
         ballotsChanged=true;
       }
+      if(Array.isArray(ords[v])){
+        ords[v]=ords[v].map(x=>x===oldName?newName:x);
+      }
     });
-    if(ballotsChanged) saveBallots(bs);
+    if(ballotsChanged){
+      saveBallots(bs);
+      saveOrders(ords);
+    }
   }
 
   $('#modal').hidden=true;
@@ -735,7 +852,7 @@ function fallbackCopy(txt,msg){
   ta.remove();
 }
 
-async function copyShareUrl(ballotsObj,label){
+async function copyShareUrl(ballotsObj,ordersObj,label){
   const payload={
     listId:cur,
     listName:lists[cur].name,
@@ -743,11 +860,21 @@ async function copyShareUrl(ballotsObj,label){
   };
   if(ballotsObj && Object.keys(ballotsObj).length){
     payload.ballots=ballotsObj;
+    if(ordersObj && Object.keys(ordersObj).length){
+      payload.orders=ordersObj;
+    }
   }
   const token=await encodePayload(payload);
   const baseUrl=location.origin==='null' ? 'TierVote.html' : (location.origin+location.pathname);
   const fullUrl=baseUrl+'#tv='+token;
   copyText(fullUrl,`คัดลอกลิงก์ (${label}) แล้ว! ส่งให้เพื่อนเปิดได้เลย`);
+}
+
+function clearDropIndicators(){
+  document.querySelectorAll('.drop-before,.drop-after').forEach(el=>{
+    el.classList.remove('drop-before','drop-after');
+  });
+  dropTarget=null;
 }
 
 document.addEventListener('contextmenu',e=>{
@@ -767,6 +894,10 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();
     saveEditItem();
   }
+  if(view==='vote' && sel && $('#modal').hidden && $('#imodal').hidden && $('#dmodal').hidden && document.activeElement.tagName!=='INPUT' && document.activeElement.tagName!=='TEXTAREA'){
+    if(e.key==='ArrowLeft'){e.preventDefault();nudgeItem(sel,-1);}
+    if(e.key==='ArrowRight'){e.preventDefault();nudgeItem(sel,1);}
+  }
 });
 document.addEventListener('input',e=>{
   if(e.target.id==='vname'){
@@ -781,10 +912,9 @@ document.addEventListener('change',e=>{
   }
 });
 
-function move(id,tier){
+function move(id,tier,ref=null){
   if(!id) return;
-  if(tier) place[id]=tier;
-  else delete place[id];
+  placeItem(id,tier,ref);
   sel=null;
   confirmAct=null;
   render();
@@ -792,19 +922,50 @@ function move(id,tier){
 
 document.addEventListener('dragstart',e=>{
   const t=e.target.closest&&e.target.closest('.tile');
-  if(t&&view==='vote') e.dataTransfer.setData('text/plain',t.dataset.id);
+  if(t&&view==='vote'){
+    dragId=t.dataset.id;
+    e.dataTransfer.setData('text/plain',dragId);
+    requestAnimationFrame(()=>t.classList.add('dragging'));
+  }
+});
+document.addEventListener('dragend',()=>{
+  document.querySelectorAll('.tile.dragging').forEach(el=>el.classList.remove('dragging'));
+  document.querySelectorAll('.drop.over').forEach(el=>el.classList.remove('over'));
+  clearDropIndicators();
+  dragId=null;
 });
 document.addEventListener('dragover',e=>{
   const d=e.target.closest&&e.target.closest('.drop');
-  if(d&&view==='vote'){e.preventDefault();d.classList.add('over')}
+  if(!d||view!=='vote') return;
+  e.preventDefault();
+  document.querySelectorAll('.drop.over').forEach(el=>{if(el!==d) el.classList.remove('over')});
+  d.classList.add('over');
+
+  clearDropIndicators();
+  const overTile=e.target.closest&&e.target.closest('.tile');
+  if(overTile && d.dataset.tier && overTile.dataset.id!==dragId){
+    const rect=overTile.getBoundingClientRect();
+    const isAfter=(e.clientX - rect.left) > rect.width/2;
+    overTile.classList.add(isAfter?'drop-after':'drop-before');
+    dropTarget={refId:overTile.dataset.id,pos:isAfter?'after':'before'};
+  }
 });
 document.addEventListener('dragleave',e=>{
   const d=e.target.closest&&e.target.closest('.drop');
-  if(d) d.classList.remove('over');
+  if(d && !d.contains(e.relatedTarget)){
+    d.classList.remove('over');
+    clearDropIndicators();
+  }
 });
 document.addEventListener('drop',e=>{
   const d=e.target.closest&&e.target.closest('.drop');
-  if(d&&view==='vote'){e.preventDefault();move(e.dataTransfer.getData('text/plain'),d.dataset.tier)}
+  if(d&&view==='vote'){
+    e.preventDefault();
+    const id=e.dataTransfer.getData('text/plain')||dragId;
+    const ref=dropTarget;
+    clearDropIndicators();
+    move(id,d.dataset.tier,ref);
+  }
 });
 
 document.addEventListener('click',async e=>{
@@ -836,8 +997,11 @@ document.addEventListener('click',async e=>{
   if(dv){
     const targetV=dv.dataset.delvoter;
     const bs=getBallots();
+    const ords=getOrders();
     delete bs[targetV];
+    delete ords[targetV];
     saveBallots(bs);
+    saveOrders(ords);
     if(compareBase===targetV) compareBase='';
     render();
     toast('ลบบัตรของ '+targetV+' แล้ว');
@@ -853,7 +1017,6 @@ document.addEventListener('click',async e=>{
   const l=t.closest('[data-list]');
   if(l){
     cur=l.dataset.list;
-    place={};
     sel=null;
     compareBase='';
     confirmAct=null;
@@ -881,10 +1044,13 @@ document.addEventListener('click',async e=>{
   const a=t.dataset.act;
   if(!a) return;
 
-  if(a==='reset'){place={};confirmAct=null;render()}
+  if(a==='nudgeleft'&&sel){nudgeItem(sel,-1);return}
+  if(a==='nudgeright'&&sel){nudgeItem(sel,1);return}
+  if(a==='reset'){boardOrder=emptyBoard();sel=null;confirmAct=null;render()}
 
   if(a==='delunplaced'){
-    const targets=lists[cur].items.filter(i=>!place[i.n]).map(i=>i.n);
+    const placedSet=new Set(getAllRankedIds());
+    const targets=lists[cur].items.filter(i=>!placedSet.has(i.n)).map(i=>i.n);
     if(!targets.length) return;
     askConfirm('delunplaced',()=>deleteItems(targets));
   }
@@ -922,15 +1088,23 @@ document.addEventListener('click',async e=>{
       return;
     }
     const b={};
-    lists[cur].items.forEach(i=>{
-      const k=place[i.n];
-      if(k) b[i.n]=TIER_MAP[k].v;
-    });
+    const rankedList=[];
+    for(const k of TIER_KEYS){
+      boardOrder[k].forEach(itemN=>{
+        if(lists[cur].items.some(i=>i.n===itemN)){
+          b[itemN]=TIER_MAP[k].v;
+          rankedList.push(itemN);
+        }
+      });
+    }
     if(!Object.keys(b).length){toast('จัดอย่างน้อย 1 ไอเทมก่อนส่งโหวต');return}
     const bs=getBallots();
+    const ords=getOrders();
     const isUpdate=Boolean(bs[name]);
     bs[name]=b;
+    ords[name]=rankedList;
     saveBallots(bs);
+    saveOrders(ords);
     compareBase=name;
     confirmAct=null;
     view='res';
@@ -939,19 +1113,21 @@ document.addEventListener('click',async e=>{
   }
 
   if(a==='sharelist'){
-    await copyShareUrl(null,`ลิสต์ "${lists[cur].name}" ${lists[cur].items.length} รายการ`);
+    await copyShareUrl(null,null,`ลิสต์ "${lists[cur].name}" ${lists[cur].items.length} รายการ`);
   }
 
   if(a==='sharemy'){
     const name=voterName.trim();
     const bs=getBallots();
+    const ords=getOrders();
     if(!name||!bs[name]){toast('ไม่พบบัตรโหวตของชื่อนี้');return}
-    await copyShareUrl({[name]:bs[name]},`บัตรโหวตของ ${name}`);
+    await copyShareUrl({[name]:bs[name]},ords[name]?{[name]:ords[name]}:null,`บัตรโหวตของ ${name}`);
   }
 
   if(a==='shareall'){
     const bs=getBallots();
-    await copyShareUrl(bs,`ผลโหวตรวม ${Object.keys(bs).length} คน`);
+    const ords=getOrders();
+    await copyShareUrl(bs,ords,`ผลโหวตรวม ${Object.keys(bs).length} คน`);
   }
 
   if(a==='copydefault'){
@@ -1016,7 +1192,7 @@ document.addEventListener('click',async e=>{
     const id='c'+Date.now();
     lists[id]={name,items:its.map(n=>({n,s:null}))};
     store.set('tv_lists',lists);
-    cur=id;place={};compareBase='';confirmAct=null;view='vote';render();
+    cur=id;boardOrder=emptyBoard();compareBase='';confirmAct=null;view='vote';render();
   }
 });
 
