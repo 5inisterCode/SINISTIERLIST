@@ -14,9 +14,10 @@ html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:400 15px/1.5 Prompt,"Noto Sans Thai",system-ui,sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:16px}
-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.5px;flex:1}
 h1 b{background:var(--accent);color:#fff;padding:0 8px;border-radius:6px;margin-right:6px}
+.sync-pill{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);white-space:nowrap}
 button,input,textarea,select{font:inherit;color:inherit}
 button{cursor:pointer;border:1px solid var(--line);background:var(--panel);padding:7px 14px;border-radius:8px}
 button:hover{border-color:var(--muted)}
@@ -52,7 +53,6 @@ button.danger:hover,button.danger-solid{background:var(--accent);border-color:va
 .tile .lk{position:absolute;top:2px;left:2px;z-index:2;background:rgba(0,0,0,.7);color:#fff;border-radius:4px;font-size:11px;padding:0 5px;text-decoration:none}
 .tile .ver{position:absolute;top:2px;right:2px;z-index:2;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--accent);color:#fff;border-radius:4px;font-size:10px;padding:0 4px}
 
-/* การ์ดผลโหวตแบบแสดงรายชื่อคนโหวตบนการ์ด */
 .tile.rich{width:auto;min-width:94px;max-width:154px;height:auto;min-height:84px;padding:0;flex-direction:column;justify-content:flex-start;background:var(--panel)!important;border:1px solid var(--line)}
 .tile.rich .t-top{position:relative;width:100%;height:68px;display:flex;align-items:center;justify-content:center;padding:4px;color:var(--tile-txt);font-size:12px;line-height:1.15;font-weight:500}
 .tile.rich .v-tags{width:100%;padding:3px 4px;display:flex;flex-wrap:wrap;gap:2px;justify-content:center;background:var(--panel);border-top:1px solid var(--line)}
@@ -103,7 +103,8 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 <div class="wrap">
 <header>
   <h1><b>Tier</b>Vote</h1>
-  <button class="sm" data-act="sharelist" title="สร้างลิงก์ส่งให้เพื่อนเปิดเข้ามาโหวตได้ทันที">🔗 แชร์ลิงก์ลิสต์นี้</button>
+  <span id="sync-status" class="sync-pill">🟡 โหมดออฟไลน์</span>
+  <button class="sm" data-act="sharelist" title="คัดลอกลิงก์เว็บส่งให้เพื่อน">🔗 แชร์ลิงก์เว็บ</button>
   <button id="theme" aria-label="สลับโหมดมืด/สว่าง">🌓</button>
 </header>
 <div class="tabs" role="tablist">
@@ -137,15 +138,20 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 <!-- Modal นำเข้าโค้ดโหวตเพื่อน -->
 <div class="modal" id="imodal" hidden><div class="card" style="margin:0;width:min(480px,94vw)">
 <h2>นำเข้าลิงก์ หรือ โค้ดบัตรโหวต</h2>
-<p class="note" style="margin-top:0">วางลิงก์แชร์ หรือโค้ดโหวตที่เพื่อนส่งมาให้ (วางซ้อนกันหลายบรรทัดเพื่อรวมผลหลายคนพร้อมกันได้)</p>
-<textarea id="imp-txt" placeholder="วางลิงก์ https://.../#tv=... หรือโค้ด TV1:... ที่นี่" style="min-height:110px"></textarea>
+<p class="note" style="margin-top:0">วางลิงก์แชร์ หรือโค้ดโหวตสำรอง (วางซ้อนกันหลายบรรทัดเพื่อรวมผลหลายคนพร้อมกันได้)</p>
+<textarea id="imp-txt" placeholder="วางลิงก์ https://.../#tv=... ที่นี่" style="min-height:110px"></textarea>
 <div class="row"><button class="pri" data-act="doimport">นำเข้าข้อมูล</button><button data-act="closeimp">ยกเลิก</button></div>
 </div></div>
 
-<script>
+<script type="module">
 // =========================================================================
-// [ตั้งค่า LIST MOD เริ่มต้นตรงนี้]
-// แก้ไขรายชื่อด้านล่างได้เลย หรือจัดในหน้าเว็บแล้วกด "คัดลอกโค้ดตั้งต้น" มาวางทับส่วนนี้
+// [1. ตั้งค่า FIREBASE REALTIME DATABASE]
+// วางลิงก์ URL จาก Firebase Console (เช่น "https://xxxx.asia-southeast1.firebasedatabase.app")
+// =========================================================================
+const FIREBASE_DB_URL = "https://mytierlistproject-default-rtdb.asia-southeast1.firebasedatabase.app/";
+
+// =========================================================================
+// [2. ตั้งค่า LIST MOD เริ่มต้น]
 // =========================================================================
 const DEFAULT_LISTS = {
   mc: {
@@ -175,12 +181,13 @@ const VAL_TO_TIER=Object.fromEntries(TIERS.map(t=>[t.v,t]));
 
 const store={
   get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
-  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('พื้นที่เก็บข้อมูลเต็ม บันทึกไม่ได้')}}
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 };
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
+const toFbKey=s=>encodeURIComponent(String(s)).replace(/\./g,'%2E');
 
 let lists=store.get('tv_lists',null);
 const defSig=String(hash(JSON.stringify(DEFAULT_LISTS)));
@@ -212,15 +219,183 @@ let cur=Object.keys(lists)[0];
 let view='vote';
 let sel=null;
 let boardOrder=emptyBoard();
+let dirtyBoard=false;
 let pendingImg=null;
 let voterName=localStorage.getItem('tv_me')||'';
 let compareBase='';
-let resBoardOwner='ALL'; // 'ALL' = ผลรวมทั้งกลุ่ม, หรือชื่อเพื่อนคนนั้นเพื่อดูกระดานส่วนตัว
-let showVoterBadges=true; // แสดงป้ายชื่อคนโหวตบนการ์ดในหน้าผลรวม
+let resBoardOwner='ALL';
+let showVoterBadges=true;
 let confirmAct=null;
 let confirmTimer=null;
 let dragId=null;
 let dropTarget=null;
+
+// Firebase State
+let fb={enabled:false,db:null,ref:null,set:null,update:null,remove:null};
+
+function setSyncStatus(text,color=''){
+  const el=$('#sync-status');
+  if(!el) return;
+  el.textContent=text;
+  el.style.borderColor=color||'var(--line)';
+}
+
+async function initFirebase(){
+  const rawUrl=(FIREBASE_DB_URL||'').trim().replace(/\/+$/,'');
+  if(!rawUrl || !/^https:\/\/.+\.(firebaseio\.com|firebasedatabase\.app)$/i.test(rawUrl)){
+    setSyncStatus('🟡 โหมดออฟไลน์ (ยังไม่ใส่ Firebase URL)');
+    return;
+  }
+  setSyncStatus('⏳ กำลังเชื่อมต่อ Firebase...');
+  try{
+    const [{initializeApp},{getDatabase,ref,set,update,remove,onValue}]=await Promise.all([
+      import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js')
+    ]);
+    const app=initializeApp({databaseURL:rawUrl});
+    const db=getDatabase(app);
+    fb={enabled:true,db,ref,set,update,remove};
+
+    onValue(ref(db,'tiervote'),(snap)=>{
+      setSyncStatus('🟢 ซิงค์สด (Firebase)','#2ea043');
+      const val=snap.val();
+      if(!val || !val.lists || !Object.keys(val.lists).length){
+        // ซิงค์ข้อมูลเริ่มต้นขึ้น Firebase ครั้งแรก
+        pushAllLocalToFirebase();
+        return;
+      }
+
+      // อัปเดตรายการลิสต์ทั้งหมด
+      const nextLists={};
+      Object.entries(val.lists).forEach(([lid,ldata])=>{
+        if(!ldata || !ldata.name) return;
+        const rawItems=Array.isArray(ldata.items)?ldata.items:Object.values(ldata.items||{});
+        nextLists[lid]={
+          name:ldata.name,
+          items:rawItems.filter(Boolean).map(it=>({
+            n:it.n,
+            v:it.v||null,
+            d:it.d||null,
+            url:it.url||null,
+            img:it.img||null
+          }))
+        };
+      });
+      if(Object.keys(nextLists).length){
+        lists=nextLists;
+        store.set('tv_lists',lists);
+        if(!lists[cur]) cur=Object.keys(lists)[0];
+      }
+
+      // อัปเดตผลโหวตของทุกคนแยกตามลิสต์
+      const allBallotsByList=val.ballots||{};
+      Object.keys(lists).forEach(lid=>{
+        const rawB=allBallotsByList[lid]||{};
+        const bObj={};
+        const oObj={};
+        Object.values(rawB).forEach(entry=>{
+          if(entry && entry.name && entry.votes){
+            bObj[entry.name]=entry.votes;
+            if(Array.isArray(entry.order)) oObj[entry.name]=entry.order;
+          }
+        });
+        saveBallots(bObj,lid);
+        saveOrders(oObj,lid);
+      });
+
+      if(!dirtyBoard){
+        syncPlaceFromVoter(voterName.trim());
+      }
+      safeLiveRender();
+    },(err)=>{
+      console.error(err);
+      setSyncStatus('🔴 เชื่อมต่อ Firebase ไม่สำเร็จ','#e8383d');
+      toast('เชื่อมต่อ Firebase ไม่ได้ ตรวจสอบ URL หรือ Rules');
+    });
+  }catch(e){
+    console.error(e);
+    setSyncStatus('🔴 โหลด Firebase SDK ไม่สำเร็จ','#e8383d');
+  }
+}
+
+function safeLiveRender(){
+  // ไม่รีเฟรชทับถ้ากำลังลากการ์ด หรือกำลังพิมพ์ชื่อ/เปิดหน้าต่าง Modal อยู่
+  if(dragId) return;
+  if(!$('#modal').hidden || !$('#del-list-modal').hidden || !$('#imodal').hidden) return;
+  const active=document.activeElement;
+  if(active && (active.tagName==='INPUT' || active.tagName==='TEXTAREA' || active.tagName==='SELECT')) return;
+  render();
+}
+
+async function pushAllLocalToFirebase(){
+  if(!fb.enabled) return;
+  const payloadLists={};
+  const payloadBallots={};
+  Object.entries(lists).forEach(([lid,ldata])=>{
+    payloadLists[lid]={
+      name:ldata.name,
+      items:buildCompactItems(ldata.items,true)
+    };
+    const bs=getBallots(lid);
+    const ords=getOrders(lid);
+    if(Object.keys(bs).length){
+      payloadBallots[lid]={};
+      Object.entries(bs).forEach(([vName,votes])=>{
+        payloadBallots[lid][toFbKey(vName)]={
+          name:vName,
+          votes,
+          order:ords[vName]||[]
+        };
+      });
+    }
+  });
+  await fb.set(fb.ref(fb.db,'tiervote'),{lists:payloadLists,ballots:payloadBallots});
+}
+
+async function fbSaveListMeta(listId=cur){
+  if(!fb.enabled || !lists[listId]) return;
+  await fb.set(fb.ref(fb.db,`tiervote/lists/${listId}`),{
+    name:lists[listId].name,
+    items:buildCompactItems(lists[listId].items,true)
+  });
+}
+
+async function fbSaveSingleBallot(listId,vName,votesObj,orderArr){
+  if(!fb.enabled) return;
+  await fb.set(fb.ref(fb.db,`tiervote/ballots/${listId}/${toFbKey(vName)}`),{
+    name:vName,
+    votes:votesObj,
+    order:orderArr||[]
+  });
+}
+
+async function fbSaveAllBallotsForList(listId=cur){
+  if(!fb.enabled) return;
+  const bs=getBallots(listId);
+  const ords=getOrders(listId);
+  const node={};
+  Object.entries(bs).forEach(([vName,votes])=>{
+    node[toFbKey(vName)]={
+      name:vName,
+      votes,
+      order:ords[vName]||[]
+    };
+  });
+  await fb.set(fb.ref(fb.db,`tiervote/ballots/${listId}`),Object.keys(node).length?node:null);
+}
+
+async function fbRemoveSingleBallot(listId,vName){
+  if(!fb.enabled) return;
+  await fb.remove(fb.ref(fb.db,`tiervote/ballots/${listId}/${toFbKey(vName)}`));
+}
+
+async function fbRemoveWholeList(listId){
+  if(!fb.enabled) return;
+  await fb.update(fb.ref(fb.db,'tiervote'),{
+    [`lists/${listId}`]:null,
+    [`ballots/${listId}`]:null
+  });
+}
 
 function getTierOf(id){
   for(const k of TIER_KEYS){
@@ -247,6 +422,7 @@ function placeItem(id,targetTier,ref=null){
       arr.push(id);
     }
   }
+  dirtyBoard=true;
 }
 
 function nudgeItem(id,dir){
@@ -257,6 +433,7 @@ function nudgeItem(id,dir){
   const next=idx+dir;
   if(idx<0 || next<0 || next>=arr.length) return;
   [arr[idx],arr[next]]=[arr[next],arr[idx]];
+  dirtyBoard=true;
   render();
   showInfo();
 }
@@ -303,18 +480,18 @@ async function decodePayload(raw){
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
-function buildCompactItems(items){
+function buildCompactItems(items,allowDataImg=false){
   return items.map(i=>{
     const o={n:i.n};
     if(i.v) o.v=i.v;
     if(i.d) o.d=i.d;
     if(i.url) o.url=i.url;
-    if(i.img && /^https?:\/\//i.test(i.img)) o.img=i.img;
+    if(i.img && (allowDataImg || /^https?:\/\//i.test(i.img))) o.img=i.img;
     return o;
   });
 }
 
-function applyImportedPayload(data,switchTab=true){
+async function applyImportedPayload(data,switchTab=true){
   if(!data || !data.listName || !Array.isArray(data.items)) throw new Error('invalid payload');
   const targetId=data.listId || ('s'+hash(data.listName));
   if(!lists[targetId]){
@@ -334,20 +511,22 @@ function applyImportedPayload(data,switchTab=true){
     }
   });
   store.set('tv_lists',lists);
+  await fbSaveListMeta(targetId);
 
   let voteCount=0;
   if(data.ballots && typeof data.ballots==='object'){
     const bs=getBallots(targetId);
     const ords=getOrders(targetId);
-    Object.entries(data.ballots).forEach(([vName,bObj])=>{
+    for(const [vName,bObj] of Object.entries(data.ballots)){
       if(vName && bObj && typeof bObj==='object'){
         bs[vName]=bObj;
         if(data.orders && Array.isArray(data.orders[vName])){
           ords[vName]=data.orders[vName];
         }
+        await fbSaveSingleBallot(targetId,vName,bObj,ords[vName]||[]);
         voteCount++;
       }
-    });
+    }
     saveBallots(bs,targetId);
     saveOrders(ords,targetId);
   }
@@ -375,7 +554,7 @@ function askConfirm(key,onConfirmed){
   }
 }
 
-function deleteItems(namesToRemove){
+async function deleteItems(namesToRemove){
   const removeSet=new Set(namesToRemove);
   lists[cur].items=lists[cur].items.filter(i=>!removeSet.has(i.n));
   store.set('tv_lists',lists);
@@ -405,6 +584,9 @@ function deleteItems(namesToRemove){
   if(sel && removeSet.has(sel)) sel=null;
   render();
   toast(`ลบไอเทมออกจากลิสต์แล้ว ${namesToRemove.length} รายการ`);
+
+  await fbSaveListMeta(cur);
+  if(changed) await fbSaveAllBallotsForList(cur);
 }
 
 function openDeleteListWarning(){
@@ -420,7 +602,7 @@ function openDeleteListWarning(){
   $('#del-list-body').innerHTML=`
     <h2 style="color:var(--accent);margin:0 0 6px">⚠️ คำเตือน: ยืนยันการลบ Tierlist</h2>
     <div class="warn-box">
-      คุณกำลังจะลบลิสต์ <b>"${esc(targetList.name)}"</b> ออกจากระบบอย่างถาวร<br>
+      คุณกำลังจะลบลิสต์ <b>"${esc(targetList.name)}"</b> ออกจากระบบอย่างถาวร${fb.enabled?' (รวมถึงในฐานข้อมูลออนไลน์ของทุกคน)':''}<br>
       • รายการไอเทม/Mod ทั้งหมด <b>${itemCnt} รายการ</b> จะหายไป<br>
       • ผลโหวตของกลุ่มทั้งหมด <b>${voterCnt} คน</b> ในลิสต์นี้จะถูกลบทิ้งและกู้คืนไม่ได้
     </div>
@@ -432,7 +614,7 @@ function openDeleteListWarning(){
   $('#del-list-modal').hidden=false;
 }
 
-function executeDeleteCurrentList(){
+async function executeDeleteCurrentList(){
   const listIds=Object.keys(lists);
   if(listIds.length<=1){
     $('#del-list-modal').hidden=true;
@@ -453,10 +635,12 @@ function executeDeleteCurrentList(){
   compareBase='';
   resBoardOwner='ALL';
   confirmAct=null;
+  dirtyBoard=false;
   syncPlaceFromVoter(voterName.trim());
   $('#del-list-modal').hidden=true;
   render();
   toast(`ลบลิสต์ "${oldName}" เรียบร้อยแล้ว`);
+  await fbRemoveWholeList(oldId);
 }
 
 function getBallots(listId=cur){
@@ -539,7 +723,6 @@ function tile(it,extra='',votesList=null){
   const isSel=view==='vote' && sel===it.n;
   const titleTip=esc(it.n+(it.v?' ['+it.v+']':'')+(it.d?'\n'+it.d:''));
 
-  // การ์ดผลรวมแบบแสดงรายชื่อคนโหวตบนการ์ด
   if(votesList && votesList.length){
     const sortedVotes=[...votesList].sort((a,b)=>b.val-a.val);
     const tagsHtml=sortedVotes.map(v=>`<span class="vt" style="background:${TIER_MAP[v.tier].c}">${esc(v.voter)}:${v.tier}</span>`).join('');
@@ -608,8 +791,8 @@ function voteView(){
   <div class="row" style="margin-top:14px">
     <button class="pri" data-act="submit">${alreadyVoted?'อัปเดตบัตรโหวตของฉัน':'ส่งโหวต'}</button>
     <button data-act="reset">ล้างกระดาน</button>
-    ${alreadyVoted?`<button data-act="sharemy">🔗 แชร์ลิงก์พร้อมโหวตของฉัน</button>`:''}
-    <button data-act="openimp">นำเข้าลิงก์/โค้ดเพื่อน</button>
+    ${!fb.enabled && alreadyVoted?`<button data-act="sharemy">🔗 แชร์ลิงก์พร้อมโหวตของฉัน</button>`:''}
+    ${!fb.enabled?`<button data-act="openimp">นำเข้าลิงก์/โค้ดเพื่อน</button>`:''}
   </div>
   <div class="card">
     <h2>เพิ่มไอเทมในลิสต์ "${esc(lists[cur].name)}"</h2>
@@ -701,7 +884,6 @@ function resView(){
   const st=calcStats();
   const tierOf=a=>a>=4.5?'S':a>=3.5?'A':a>=2.5?'B':a>=1.5?'C':a>=0.5?'D':'F';
 
-  // แถบเลือกดูผลรวม หรือ แยกดูเทียร์ของแต่ละคน
   const rosterHtml=`
   <div class="voter-box">
     <div class="row" style="justify-content:space-between">
@@ -710,8 +892,8 @@ function resView(){
         ${resBoardOwner==='ALL' && voters.length
           ? `<button type="button" class="sm ${showVoterBadges?'on':''}" data-act="toggletags">🏷️ ชื่อคนโหวตบนการ์ด: ${showVoterBadges?'เปิด':'ปิด'}</button>`
           : ''}
-        ${voters.length?`<button class="sm pri" data-act="shareall">🔗 แชร์ลิงก์พร้อมผลโหวต</button>`:''}
-        <button class="sm" data-act="openimp">นำเข้าลิงก์/โค้ดเพื่อน</button>
+        ${!fb.enabled && voters.length?`<button class="sm pri" data-act="shareall">🔗 แชร์ลิงก์พร้อมผลโหวต</button>`:''}
+        ${!fb.enabled?`<button class="sm" data-act="openimp">นำเข้าลิงก์/โค้ดเพื่อน</button>`:''}
       </div>
     </div>
     ${voters.length
@@ -727,7 +909,6 @@ function resView(){
   let modeBanner='';
 
   if(resBoardOwner==='ALL'){
-    // โหมดผลโหวตรวมทั้งกลุ่ม
     board=TIERS.map(t=>{
       const g=st
         .filter(x=>x.avg!==null&&tierOf(x.avg)===t.k)
@@ -736,7 +917,6 @@ function resView(){
     }).join('');
     none=st.filter(x=>x.avg===null);
   }else{
-    // โหมดแยกดู Tier List ส่วนตัวของเพื่อนแต่ละคน
     const ownerBallot=bs[resBoardOwner]||{};
     const savedOrd=Array.isArray(ords[resBoardOwner])?ords[resBoardOwner]:[];
     const rankIndex=new Map(savedOrd.map((id,idx)=>[id,idx]));
@@ -920,7 +1100,7 @@ function openEdit(id){
   $('#en').select();
 }
 
-function saveEditItem(){
+async function saveEditItem(){
   const it=lists[cur].items.find(i=>i.n===editId);
   if(!it){$('#modal').hidden=true;return;}
   const newName=$('#en').value.trim();
@@ -940,13 +1120,13 @@ function saveEditItem(){
   it.d=$('#ed').value.trim()||null;
   store.set('tv_lists',lists);
 
+  let ballotsChanged=false;
   if(newName!==oldName){
     for(const k of TIER_KEYS){
       boardOrder[k]=boardOrder[k].map(x=>x===oldName?newName:x);
     }
     const bs=getBallots();
     const ords=getOrders();
-    let ballotsChanged=false;
     Object.keys(bs).forEach(v=>{
       if(bs[v][oldName]!==undefined){
         bs[v][newName]=bs[v][oldName];
@@ -968,6 +1148,9 @@ function saveEditItem(){
   editId=null;
   render();
   toast(newName!==oldName?`เปลี่ยนชื่อเป็น "${newName}" และบันทึกแล้ว`:'บันทึกรายละเอียดแล้ว');
+
+  await fbSaveListMeta(cur);
+  if(ballotsChanged) await fbSaveAllBallotsForList(cur);
 }
 
 function copyText(txt,msg){
@@ -983,10 +1166,15 @@ function fallbackCopy(txt,msg){
 }
 
 async function copyShareUrl(ballotsObj,ordersObj,label){
+  const baseUrl=location.origin==='null' ? 'TierVote.html' : (location.origin+location.pathname);
+  if(fb.enabled && !ballotsObj){
+    copyText(baseUrl,'คัดลอกลิงก์เว็บแล้ว! ส่งให้เพื่อนเข้ามาโหวตพร้อมกันได้เลย');
+    return;
+  }
   const payload={
     listId:cur,
     listName:lists[cur].name,
-    items:buildCompactItems(lists[cur].items)
+    items:buildCompactItems(lists[cur].items,false)
   };
   if(ballotsObj && Object.keys(ballotsObj).length){
     payload.ballots=ballotsObj;
@@ -995,7 +1183,6 @@ async function copyShareUrl(ballotsObj,ordersObj,label){
     }
   }
   const token=await encodePayload(payload);
-  const baseUrl=location.origin==='null' ? 'TierVote.html' : (location.origin+location.pathname);
   const fullUrl=baseUrl+'#tv='+token;
   copyText(fullUrl,`คัดลอกลิงก์ (${label}) แล้ว! ส่งให้เพื่อนเปิดได้เลย`);
 }
@@ -1113,7 +1300,6 @@ document.addEventListener('click',async e=>{
     return;
   }
 
-  // ลบบัตรผู้โหวตรายบุคคล
   const dv=t.closest('[data-delvoter]');
   if(dv){
     e.stopPropagation();
@@ -1128,10 +1314,10 @@ document.addEventListener('click',async e=>{
     if(resBoardOwner===targetV) resBoardOwner='ALL';
     render();
     toast('ลบบัตรของ '+targetV+' แล้ว');
+    await fbRemoveSingleBallot(cur,targetV);
     return;
   }
 
-  // สลับดูกระดานผลรวม หรือ แยกดูเทียร์ของเพื่อนแต่ละคน
   const vo=t.closest('[data-viewowner]');
   if(vo){
     resBoardOwner=vo.dataset.viewowner;
@@ -1140,12 +1326,12 @@ document.addEventListener('click',async e=>{
     return;
   }
 
-  // โหลดบัตรของเพื่อนคนนั้นไปแก้ไขในหน้า "จัดเทียร์ของฉัน"
   const pv=t.closest('[data-pickvoter]');
   if(pv){
     voterName=pv.dataset.pickvoter;
     localStorage.setItem('tv_me',voterName);
     syncPlaceFromVoter(voterName);
+    dirtyBoard=false;
     sel=null;
     confirmAct=null;
     view='vote';
@@ -1167,6 +1353,7 @@ document.addEventListener('click',async e=>{
     compareBase='';
     resBoardOwner='ALL';
     confirmAct=null;
+    dirtyBoard=false;
     syncPlaceFromVoter(voterName.trim());
     render();
     return;
@@ -1194,11 +1381,11 @@ document.addEventListener('click',async e=>{
   if(a==='toggletags'){showVoterBadges=!showVoterBadges;render();return}
   if(a==='askdellist'){openDeleteListWarning();return}
   if(a==='closedellist'){$('#del-list-modal').hidden=true;return}
-  if(a==='confirmdellist'){executeDeleteCurrentList();return}
+  if(a==='confirmdellist'){await executeDeleteCurrentList();return}
 
   if(a==='nudgeleft'&&sel){nudgeItem(sel,-1);return}
   if(a==='nudgeright'&&sel){nudgeItem(sel,1);return}
-  if(a==='reset'){boardOrder=emptyBoard();sel=null;confirmAct=null;render()}
+  if(a==='reset'){boardOrder=emptyBoard();dirtyBoard=true;sel=null;confirmAct=null;render()}
 
   if(a==='delunplaced'){
     const placedSet=new Set(getAllRankedIds());
@@ -1229,7 +1416,7 @@ document.addEventListener('click',async e=>{
     }
     const target=editId;
     $('#modal').hidden=true;
-    if(target) deleteItems([target]);
+    if(target) await deleteItems([target]);
   }
 
   if(a==='submit'){
@@ -1257,12 +1444,14 @@ document.addEventListener('click',async e=>{
     ords[name]=rankedList;
     saveBallots(bs);
     saveOrders(ords);
+    dirtyBoard=false;
     compareBase=name;
     resBoardOwner='ALL';
     confirmAct=null;
     view='res';
     render();
     toast(isUpdate?`อัปเดตบัตรโหวตของ ${name} แล้ว`:`บันทึกโหวตของ ${name} แล้ว`);
+    await fbSaveSingleBallot(cur,name,b,rankedList);
   }
 
   if(a==='sharelist'){
@@ -1286,7 +1475,7 @@ document.addEventListener('click',async e=>{
   if(a==='copydefault'){
     const cleanLists={};
     Object.entries(lists).forEach(([k,v])=>{
-      cleanLists[k]={name:v.name,items:buildCompactItems(v.items)};
+      cleanLists[k]={name:v.name,items:buildCompactItems(v.items,false)};
     });
     const snippet=`const DEFAULT_LISTS = ${JSON.stringify(cleanLists,null,2)};`;
     copyText(snippet,'คัดลอกโค้ดตั้งต้นแล้ว! นำไปวางทับตรง DEFAULT_LISTS ใน index.html ได้เลย');
@@ -1306,7 +1495,7 @@ document.addEventListener('click',async e=>{
     try{
       for(const line of lines){
         const data=await decodePayload(line);
-        const res=applyImportedPayload(data,true);
+        const res=await applyImportedPayload(data,true);
         totalVotes+=res.voteCount;
       }
       $('#imodal').hidden=true;
@@ -1325,7 +1514,14 @@ document.addEventListener('click',async e=>{
     if(!n){toast('ใส่ลิงก์หรือชื่อก่อน');return}
     if(lists[cur].items.some(i=>i.n===n)){toast('มีไอเทมชื่อนี้แล้ว');return}
     const f=$('#newimg').files[0];
-    const done=img=>{pendingImg=null;lists[cur].items.push({n,s:null,img,url:url||null});store.set('tv_lists',lists);render();toast('เพิ่มแล้ว')};
+    const done=async img=>{
+      pendingImg=null;
+      lists[cur].items.push({n,v:null,d:null,img,url:url||null});
+      store.set('tv_lists',lists);
+      render();
+      toast('เพิ่มแล้ว');
+      await fbSaveListMeta(cur);
+    };
     if(!f) return done(pendingImg);
     toImg(f,done);
   }
@@ -1338,14 +1534,15 @@ document.addEventListener('click',async e=>{
   if(a==='editfromdetail'){$('#dmodal').hidden=true;openEdit(t.dataset.id)}
   if(a==='closeedit'){$('#modal').hidden=true}
   if(a==='closedetail'){$('#dmodal').hidden=true}
-  if(a==='saveedit') saveEditItem();
+  if(a==='saveedit') await saveEditItem();
   if(a==='savelist'){
     const name=$('#ln').value.trim(),its=[...new Set($('#li').value.split('\n').map(s=>s.trim()).filter(Boolean))];
     if(!name||its.length<2){toast('ใส่ชื่อลิสต์และไอเทมอย่างน้อย 2 อย่าง');return}
     const id='c'+Date.now();
-    lists[id]={name,items:its.map(n=>({n,s:null}))};
+    lists[id]={name,items:its.map(n=>({n,v:null,d:null,img:null,url:null}))};
     store.set('tv_lists',lists);
-    cur=id;boardOrder=emptyBoard();compareBase='';resBoardOwner='ALL';confirmAct=null;view='vote';render();
+    cur=id;boardOrder=emptyBoard();dirtyBoard=false;compareBase='';resBoardOwner='ALL';confirmAct=null;view='vote';render();
+    await fbSaveListMeta(id);
   }
 });
 
@@ -1357,10 +1554,11 @@ document.addEventListener('paste',e=>{
 });
 
 (async function init(){
+  await initFirebase();
   if(location.hash && location.hash.startsWith('#tv=')){
     try{
       const data=await decodePayload(location.hash.slice(4));
-      const res=applyImportedPayload(data,true);
+      const res=await applyImportedPayload(data,true);
       history.replaceState(null,'',location.pathname+location.search);
       syncPlaceFromVoter(voterName.trim());
       render();
