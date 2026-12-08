@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TierVote – จัดเทียร์และโหวตเกม/Mod</title>
+<title>SINISTIERLIST VOTER</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;700&display=swap">
 <style>
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
@@ -995,9 +995,9 @@ function voteView(){
   ${isHost?`
   <div class="card">
     <h2>เพิ่มไอเทมในลิสต์ "${esc(lists[cur].name)}"</h2>
-    <div class="row"><input type="text" id="newurl" placeholder="วางลิงก์ CurseForge (mc-mods หรือ modpacks)" style="flex-basis:100%"><input type="text" id="newname" placeholder="ชื่อ (เว้นว่างได้ จะดึงจากลิงก์)"><input type="file" id="newimg" accept="image/*"><button class="pri" data-act="additem">เพิ่ม</button></div>
+    <div class="row"><input type="text" id="newurl" placeholder="วางลิงก์ที่เกี่ยวข้อง (เช่น Modrinth, Steam, CurseForge, GitHub)" style="flex-basis:100%"><input type="text" id="newname" placeholder="ชื่อ (เว้นว่างได้ จะดึงจากลิงก์)"><input type="file" id="newimg" accept="image/*"><button class="pri" data-act="additem">เพิ่ม</button></div>
     <div class="row" style="justify-content:space-between;margin-top:8px">
-      <p class="note" style="margin:0">คัดลอกรูปจากหน้า CurseForge แล้วกด Ctrl+V บนหน้านี้ได้</p>
+      <p class="note" style="margin:0">คัดลอกรูป แล้วกด Ctrl+V บนหน้านี้ได้</p>
       <button type="button" class="sm" data-act="copydefault">คัดลอกโค้ดตั้งต้น (สำหรับใส่ index.html)</button>
     </div>
   </div>`:''}`;
@@ -1731,25 +1731,46 @@ document.addEventListener('click',async e=>{
     }
   }
 
-  if(a==='additem'){
-    if(!requireHost()) return;
-    const url=$('#newurl').value.trim();let n=$('#newname').value.trim();
-    if(url&&!/^https:\/\/(www\.)?curseforge\.com\/minecraft\/[\w-]+\/[\w-]+/i.test(url)){toast('ลิงก์ต้องเป็นของ curseforge.com/minecraft');return}
-    if(!n&&url){n=url.split('?')[0].split('/').filter(Boolean).pop().replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}
-    if(!n){toast('ใส่ลิงก์หรือชื่อก่อน');return}
-    if(lists[cur].items.some(i=>i.n===n)){toast('มีไอเทมชื่อนี้แล้ว');return}
-    const f=$('#newimg').files[0];
-    const done=async img=>{
-      pendingImg=null;
-      lists[cur].items.push({n,v:null,d:null,img,url:url||null});
-      store.set('tv_lists',lists);
-      render();
-      toast('เพิ่มแล้ว');
-      await fbSaveListMeta(cur);
-    };
-    if(!f) return done(pendingImg);
-    toImg(f,done);
-  }
+    if(a==='additem'){
+        if(!requireHost()) return;
+        let url=$('#newurl').value.trim();
+        let n=$('#newname').value.trim();
+        if(url){
+        if(!/^https?:\/\//i.test(url) && /^[\w-]+(\.[\w-]+)+/.test(url)) url='https://'+url;
+        try{
+            const u=new URL(url);
+            if(!['http:','https:'].includes(u.protocol)) throw new Error();
+            url=u.href;
+            if(!n){
+            const parts=u.pathname.split('/').filter(Boolean);
+            let slug=parts.pop()||'';
+            if(/^\d+$/.test(slug) && parts.length){
+                const prev=parts[parts.length-1];
+                if(prev && !['app','mods','mod','games','watch'].includes(prev.toLowerCase())) slug=prev;
+            }
+            n=(slug && !/^\d+$/.test(slug))
+                ? decodeURIComponent(slug).replace(/[-_+]+/g,' ').replace(/\b\w/g,c=>c.toUpperCase()).trim()
+                : u.hostname.replace(/^www\./,'');
+            }
+        }catch(err){
+            toast('รูปแบบลิงก์ไม่ถูกต้อง (ต้องขึ้นต้นด้วย https:// หรือ http://)');
+            return;
+        }
+        }
+        if(!n){toast('ใส่ลิงก์หรือชื่อก่อน');return}
+        if(lists[cur].items.some(i=>i.n===n)){toast('มีไอเทมชื่อนี้แล้ว');return}
+        const f=$('#newimg').files[0];
+        const done=async img=>{
+        pendingImg=null;
+        lists[cur].items.push({n,v:null,d:null,img,url:url||null});
+        store.set('tv_lists',lists);
+        render();
+        toast('เพิ่มแล้ว');
+        await fbSaveListMeta(cur);
+        };
+        if(!f) return done(pendingImg);
+        toImg(f,done);
+    }
 
   if(a==='newlist'){
     if(!requireHost()) return;
