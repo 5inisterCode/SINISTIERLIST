@@ -63,8 +63,8 @@ button.danger:hover,button.danger-solid{background:var(--accent);border-color:va
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:14px}
 .card h2{margin:0 0 8px;font-size:16px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-input[type=text],textarea,select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
-input[type=text]{flex:1;min-width:150px}
+input[type=text],input[type=password],textarea,select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
+input[type=text],input[type=password]{flex:1;min-width:150px}
 textarea{width:100%;min-height:80px;margin:8px 0}
 .note{color:var(--muted);font-size:13px;margin:6px 0 0}
 .warn-box{background:color-mix(in srgb,var(--accent) 11%,var(--panel));border:1px solid var(--accent);border-radius:8px;padding:10px 12px;margin:10px 0 14px;font-size:14px;line-height:1.55}
@@ -102,6 +102,7 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 <header>
   <h1><b>Tier</b>Vote</h1>
   <span id="sync-status" class="sync-pill">🟡 โหมดออฟไลน์</span>
+  <span id="host-slot"></span>
   <button class="sm" data-act="sharelist" title="คัดลอกลิงก์เว็บส่งให้เพื่อน">🔗 แชร์ลิงก์เว็บ</button>
   <button id="theme" aria-label="สลับโหมดมืด/สว่าง">🌓</button>
 </header>
@@ -114,7 +115,10 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 </div>
 <div class="toast" id="toast"></div>
 
-<!-- Modal แก้ไขชื่อ / รายละเอียด / ลบไอเทมรายตัว -->
+<!-- Modal เข้าสู่ระบบ / จัดการสิทธิ์ Host -->
+<div class="modal" id="host-modal" hidden><div class="card" style="margin:0;width:min(440px,92vw)" id="host-body"></div></div>
+
+<!-- Modal แก้ไขชื่อ / รายละเอียด / ลบไอเทมรายตัว (เฉพาะ Host) -->
 <div class="modal" id="modal" hidden><div class="card" style="margin:0;width:min(420px,92vw)"><h2 id="mh">แก้ไขไอเทม</h2>
 <label for="en">ชื่อไอเทม / Mod</label><input type="text" id="en" maxlength="80" style="width:100%">
 <label for="ev">เวอร์ชันของ Mod (เช่น 1.20.1 หรือ v2.3)</label><input type="text" id="ev" maxlength="24" style="width:100%">
@@ -127,7 +131,7 @@ textarea{width:100%;min-height:80px;margin:8px 0}
   <button type="button" class="danger" id="btn-delone" data-act="delone">ลบไอเทมนี้</button>
 </div></div></div>
 
-<!-- Modal แจ้งเตือนก่อนลบ Tierlist -->
+<!-- Modal แจ้งเตือนก่อนลบ Tierlist (เฉพาะ Host) -->
 <div class="modal" id="del-list-modal" hidden><div class="card" style="margin:0;width:min(440px,92vw)" id="del-list-body"></div></div>
 
 <!-- Modal ดูรายละเอียดผลโหวตราย Mod -->
@@ -144,12 +148,20 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 <script type="module">
 // =========================================================================
 // [1. ตั้งค่า FIREBASE REALTIME DATABASE]
-// วางลิงก์ URL จาก Firebase Console (เช่น "https://xxxx.asia-southeast1.firebasedatabase.app")
 // =========================================================================
 const FIREBASE_DB_URL = "https://mytierlistproject-default-rtdb.asia-southeast1.firebasedatabase.app/";
 
 // =========================================================================
-// [2. ตั้งค่า LIST MOD เริ่มต้น]
+// [2. ตั้งค่ารหัสผ่านสำหรับ HOST (เจ้าของเว็บไซต์)]
+// - ใส่รหัสผ่านตรง HOST_PASSCODE (เช่น "admin1234")
+// - หรือถ้าไม่อยากให้คนอื่นเห็นรหัสจาก View Page Source ให้ใส่ค่า SHA-256 ตรง HOST_PASSCODE_HASH
+//   (กดปุ่ม "🔑 Host" -> เข้าสู่ระบบ -> กด "คัดลอกโค้ด Hash" เพื่อสร้างค่าอัตโนมัติได้)
+// =========================================================================
+const HOST_PASSCODE = "admin1234";
+const HOST_PASSCODE_HASH = "";
+
+// =========================================================================
+// [3. ตั้งค่า LIST MOD เริ่มต้น]
 // =========================================================================
 const DEFAULT_LISTS = {
   mc: {
@@ -186,6 +198,32 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
 const toFbKey=s=>encodeURIComponent(String(s)).replace(/\./g,'%2E');
+
+// Host Permission State
+const hostConfigSig=String(hash((HOST_PASSCODE_HASH||HOST_PASSCODE||'').trim()));
+let isHost=Boolean(hostConfigSig && localStorage.getItem('tv_host_sig')===hostConfigSig);
+let hostSessionSecret=sessionStorage.getItem('tv_host_sec')||(HOST_PASSCODE_HASH?'':HOST_PASSCODE);
+
+async function sha256Hex(str){
+  const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+async function verifyHostPasscode(input){
+  const clean=String(input||'');
+  if(!clean) return false;
+  if(HOST_PASSCODE_HASH && HOST_PASSCODE_HASH.trim()){
+    const h=await sha256Hex(clean);
+    return h.toLowerCase()===HOST_PASSCODE_HASH.trim().toLowerCase();
+  }
+  return clean===HOST_PASSCODE;
+}
+
+function requireHost(){
+  if(isHost) return true;
+  toast('⛔ เฉพาะ Host ของเว็บไซต์เท่านั้นที่ทำรายการนี้ได้');
+  return false;
+}
 
 let lists=store.get('tv_lists',null);
 const defSig=String(hash(JSON.stringify(DEFAULT_LISTS)));
@@ -229,13 +267,20 @@ let dragId=null;
 let dropTarget=null;
 
 // Firebase State
-let fb={enabled:false,db:null,ref:null,set:null,update:null,remove:null};
+let fb={enabled:false,db:null,ref:null,set:null,update:null,remove:null,uid:null};
 
 function setSyncStatus(text,color=''){
   const el=$('#sync-status');
   if(!el) return;
   el.textContent=text;
   el.style.borderColor=color||'var(--line)';
+}
+
+async function registerFirebaseAdmin(){
+  if(!fb.enabled || !fb.uid || !isHost || !hostSessionSecret) return;
+  try{
+    await fb.set(fb.ref(fb.db,`tiervote/admins/${fb.uid}`),hostSessionSecret);
+  }catch(e){}
 }
 
 async function initFirebase(){
@@ -252,13 +297,21 @@ async function initFirebase(){
     ]);
     const app=initializeApp({databaseURL:rawUrl});
     const db=getDatabase(app);
-    fb={enabled:true,db,ref,set,update,remove};
+    fb={enabled:true,db,ref,set,update,remove,uid:null};
+
+    try{
+      const {getAuth,signInAnonymously}=await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
+      const auth=getAuth(app);
+      const cred=await signInAnonymously(auth);
+      fb.uid=cred?.user?.uid||null;
+      await registerFirebaseAdmin();
+    }catch(e){}
 
     onValue(ref(db,'tiervote'),(snap)=>{
       setSyncStatus('🟢 ซิงค์สด (Firebase)','#2ea043');
       const val=snap.val();
       if(!val || !val.lists || !Object.keys(val.lists).length){
-        pushAllLocalToFirebase();
+        if(isHost) pushAllLocalToFirebase();
         return;
       }
 
@@ -315,14 +368,14 @@ async function initFirebase(){
 
 function safeLiveRender(){
   if(dragId) return;
-  if(!$('#modal').hidden || !$('#del-list-modal').hidden || !$('#imodal').hidden) return;
+  if(!$('#modal').hidden || !$('#del-list-modal').hidden || !$('#imodal').hidden || !$('#host-modal').hidden) return;
   const active=document.activeElement;
   if(active && (active.tagName==='INPUT' || active.tagName==='TEXTAREA' || active.tagName==='SELECT')) return;
   render();
 }
 
 async function pushAllLocalToFirebase(){
-  if(!fb.enabled) return;
+  if(!fb.enabled || !isHost) return;
   const payloadLists={};
   const payloadBallots={};
   Object.entries(lists).forEach(([lid,ldata])=>{
@@ -347,7 +400,7 @@ async function pushAllLocalToFirebase(){
 }
 
 async function fbSaveListMeta(listId=cur){
-  if(!fb.enabled || !lists[listId]) return;
+  if(!fb.enabled || !isHost || !lists[listId]) return;
   await fb.set(fb.ref(fb.db,`tiervote/lists/${listId}`),{
     name:lists[listId].name,
     items:buildCompactItems(lists[listId].items,true)
@@ -364,7 +417,7 @@ async function fbSaveSingleBallot(listId,vName,votesObj,orderArr){
 }
 
 async function fbSaveAllBallotsForList(listId=cur){
-  if(!fb.enabled) return;
+  if(!fb.enabled || !isHost) return;
   const bs=getBallots(listId);
   const ords=getOrders(listId);
   const node={};
@@ -379,12 +432,12 @@ async function fbSaveAllBallotsForList(listId=cur){
 }
 
 async function fbRemoveSingleBallot(listId,vName){
-  if(!fb.enabled) return;
+  if(!fb.enabled || !isHost) return;
   await fb.remove(fb.ref(fb.db,`tiervote/ballots/${listId}/${toFbKey(vName)}`));
 }
 
 async function fbRemoveWholeList(listId){
-  if(!fb.enabled) return;
+  if(!fb.enabled || !isHost) return;
   await fb.update(fb.ref(fb.db,'tiervote'),{
     [`lists/${listId}`]:null,
     [`ballots/${listId}`]:null
@@ -488,24 +541,37 @@ function buildCompactItems(items,allowDataImg=false){
 async function applyImportedPayload(data,switchTab=true){
   if(!data || !data.listName || !Array.isArray(data.items)) throw new Error('invalid payload');
   const targetId=data.listId || ('s'+hash(data.listName));
-  if(!lists[targetId]){
-    lists[targetId]={name:data.listName,items:[]};
-  }else{
-    lists[targetId].name=data.listName;
-  }
-  data.items.forEach(it=>{
-    if(!it || !it.n) return;
-    const exist=lists[targetId].items.find(x=>x.n===it.n);
-    if(!exist){
-      lists[targetId].items.push({n:it.n,v:it.v||null,d:it.d||null,url:it.url||null,img:it.img||null});
+  if(isHost){
+    if(!lists[targetId]){
+      lists[targetId]={name:data.listName,items:[]};
     }else{
-      if(it.v && !exist.v) exist.v=it.v;
-      if(it.d && !exist.d) exist.d=it.d;
-      if(it.url && !exist.url) exist.url=it.url;
+      lists[targetId].name=data.listName;
     }
-  });
-  store.set('tv_lists',lists);
-  await fbSaveListMeta(targetId);
+    data.items.forEach(it=>{
+      if(!it || !it.n) return;
+      const exist=lists[targetId].items.find(x=>x.n===it.n);
+      if(!exist){
+        lists[targetId].items.push({n:it.n,v:it.v||null,d:it.d||null,url:it.url||null,img:it.img||null});
+      }else{
+        if(it.v && !exist.v) exist.v=it.v;
+        if(it.d && !exist.d) exist.d=it.d;
+        if(it.url && !exist.url) exist.url=it.url;
+      }
+    });
+    store.set('tv_lists',lists);
+    await fbSaveListMeta(targetId);
+  }else if(!lists[targetId]){
+    if(!fb.enabled){
+      lists[targetId]={
+        name:data.listName,
+        items:data.items.filter(it=>it&&it.n).map(it=>({n:it.n,v:it.v||null,d:it.d||null,url:it.url||null,img:it.img||null}))
+      };
+      store.set('tv_lists',lists);
+    }else{
+      toast('ไม่พบลิสต์นี้ในระบบ (เฉพาะ Host เท่านั้นที่สร้างลิสต์ใหม่ได้)');
+      return {targetId:cur,voteCount:0,listName:lists[cur].name};
+    }
+  }
 
   let voteCount=0;
   if(data.ballots && typeof data.ballots==='object'){
@@ -527,10 +593,11 @@ async function applyImportedPayload(data,switchTab=true){
   cur=targetId;
   resBoardOwner='ALL';
   if(switchTab && voteCount>0) view='res';
-  return {targetId,voteCount,listName:data.listName};
+  return {targetId,voteCount,listName:lists[targetId].name};
 }
 
 function askConfirm(key,onConfirmed){
+  if(!requireHost()) return;
   if(confirmAct===key){
     clearTimeout(confirmTimer);
     confirmAct=null;
@@ -549,6 +616,7 @@ function askConfirm(key,onConfirmed){
 }
 
 async function deleteItems(namesToRemove){
+  if(!requireHost()) return;
   const removeSet=new Set(namesToRemove);
   lists[cur].items=lists[cur].items.filter(i=>!removeSet.has(i.n));
   store.set('tv_lists',lists);
@@ -584,6 +652,7 @@ async function deleteItems(namesToRemove){
 }
 
 function openDeleteListWarning(){
+  if(!requireHost()) return;
   const listIds=Object.keys(lists);
   if(listIds.length<=1){
     toast('ต้องมีลิสต์เหลืออยู่อย่างน้อย 1 ลิสต์ (สร้างลิสต์ใหม่ก่อนแล้วค่อยลบลิสต์นี้)');
@@ -609,6 +678,7 @@ function openDeleteListWarning(){
 }
 
 async function executeDeleteCurrentList(){
+  if(!requireHost()) return;
   const listIds=Object.keys(lists);
   if(listIds.length<=1){
     $('#del-list-modal').hidden=true;
@@ -635,6 +705,74 @@ async function executeDeleteCurrentList(){
   render();
   toast(`ลบลิสต์ "${oldName}" เรียบร้อยแล้ว`);
   await fbRemoveWholeList(oldId);
+}
+
+function openHostModal(){
+  if(!isHost){
+    $('#host-body').innerHTML=`
+      <h2 style="margin:0 0 6px">🔒 เข้าสู่ระบบ Host</h2>
+      <p class="note" style="margin:0 0 10px">เฉพาะเจ้าของเว็บไซต์เท่านั้นที่สามารถสร้างลิสต์ เพิ่ม/แก้ไขไอเทม และลบข้อมูลต่างๆ ได้ คนทั่วไปจะทำได้เฉพาะการโหวต</p>
+      <label for="host-pass-inp">รหัสผ่าน Host</label>
+      <input type="password" id="host-pass-inp" placeholder="ใส่รหัสผ่าน Host" style="width:100%;margin-top:4px">
+      <div class="row" style="justify-content:flex-end;margin-top:12px">
+        <button type="button" data-act="closehost">ยกเลิก</button>
+        <button type="button" class="pri" data-act="dologinhost">เข้าสู่ระบบ</button>
+      </div>
+    `;
+    $('#host-modal').hidden=false;
+    setTimeout(()=>$('#host-pass-inp')?.focus(),30);
+  }else{
+    $('#host-body').innerHTML=`
+      <h2 style="margin:0 0 6px">👑 สถานะ: Host (เจ้าของเว็บไซต์)</h2>
+      <div class="warn-box" style="margin:8px 0 12px">
+        ปลดล็อกสิทธิ์ผู้ดูแลเรียบร้อยแล้ว คุณสามารถสร้างลิสต์ เพิ่ม/แก้ไข Mod ลบไอเทม ลบลิสต์ และลบบัตรโหวตได้
+      </div>
+      <div style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px">
+        <b style="font-size:13px">🔐 เปลี่ยนรหัสผ่าน / สร้าง Hash (กันคนแอบดูรหัสจาก Source Code)</b>
+        <p class="note" style="margin:4px 0 6px">พิมพ์รหัสผ่านใหม่ที่ต้องการ แล้วกดคัดลอกโค้ดไปวางทับตรงตั้งค่าด้านบนของไฟล์ HTML</p>
+        <div class="row">
+          <input type="password" id="new-host-pass" placeholder="รหัสผ่าน Host ใหม่">
+          <button type="button" class="sm" data-act="genhosthash">คัดลอกโค้ด Hash</button>
+        </div>
+      </div>
+      <div class="row" style="justify-content:space-between;margin-top:14px">
+        <button type="button" class="danger" data-act="dologouthost">ออกจากโหมด Host</button>
+        <button type="button" data-act="closehost">ปิด</button>
+      </div>
+    `;
+    $('#host-modal').hidden=false;
+  }
+}
+
+async function loginAsHost(){
+  const inp=$('#host-pass-inp');
+  const pw=inp?inp.value:'';
+  if(await verifyHostPasscode(pw)){
+    isHost=true;
+    hostSessionSecret=pw;
+    localStorage.setItem('tv_host_sig',hostConfigSig);
+    sessionStorage.setItem('tv_host_sec',pw);
+    $('#host-modal').hidden=true;
+    render();
+    toast('👑 เข้าสู่ระบบ Host สำเร็จ');
+    await registerFirebaseAdmin();
+  }else{
+    toast('❌ รหัสผ่าน Host ไม่ถูกต้อง');
+    if(inp){inp.value='';inp.focus();}
+  }
+}
+
+function logoutHost(){
+  isHost=false;
+  hostSessionSecret='';
+  confirmAct=null;
+  localStorage.removeItem('tv_host_sig');
+  sessionStorage.removeItem('tv_host_sec');
+  $('#host-modal').hidden=true;
+  $('#modal').hidden=true;
+  $('#del-list-modal').hidden=true;
+  render();
+  toast('ออกจากโหมด Host แล้ว (มุมมองผู้โหวตทั่วไป)');
 }
 
 function getBallots(listId=cur){
@@ -735,6 +873,13 @@ function tile(it,extra='',votesList=null){
 }
 
 function render(){
+  const hostSlot=$('#host-slot');
+  if(hostSlot){
+    hostSlot.innerHTML=isHost
+      ? `<button type="button" class="sm pri" data-act="openhost" title="จัดการสิทธิ์ Host หรือออกจากโหมด Host">👑 โหมด Host</button>`
+      : `<button type="button" class="sm" data-act="openhost" title="เข้าสู่ระบบสำหรับเจ้าของเว็บ">🔒 Host</button>`;
+  }
+
   $('#t-vote').className=view==='vote'?'on':'';
   $('#t-res').className=view==='res'?'on':'';
   const listKeys=Object.keys(lists);
@@ -742,8 +887,8 @@ function render(){
     const cnt=Object.keys(getBallots(k)).length;
     return `<button data-list="${k}" class="${k===cur?'on':''}">${esc(lists[k].name)}${cnt?` (${cnt})`:''}</button>`;
   }).join('')
-  +'<button data-act="newlist">+ สร้างลิสต์ใหม่</button>'
-  +(listKeys.length>1?`<button data-act="askdellist" class="danger sm" title="ลบลิสต์ที่กำลังเลือกอยู่">🗑️ ลบลิสต์นี้</button>`:'');
+  +(isHost?'<button data-act="newlist">+ สร้างลิสต์ใหม่</button>':'')
+  +(isHost && listKeys.length>1?`<button data-act="askdellist" class="danger sm" title="ลบลิสต์ที่กำลังเลือกอยู่">🗑️ ลบลิสต์นี้</button>`:'');
   $('#main').innerHTML=view==='vote'?voteView():resView();
   if(view==='vote') showInfo();
 }
@@ -778,8 +923,8 @@ function voteView(){
   <div class="board">${board}</div>
   <div id="info" class="info"></div>
   <div class="pool-h">
-    <div><b>ไอเทมที่ยังไม่จัด (${unplaced.length})</b> <span style="margin-left:6px">ลากไปวางแทรกซ้าย/ขวาเพื่อเรียงลำดับใน Tier ได้ • คลิกขวาเพื่อแก้ชื่อ/ลบ</span></div>
-    ${unplaced.length?`<button type="button" class="sm ${isConfirmingUnplaced?'danger-solid':'danger'}" data-act="delunplaced">${isConfirmingUnplaced?`ยืนยันลบ ${unplaced.length} รายการออกจากลิสต์?`:`ลบที่ยังไม่จัดทั้งหมด (${unplaced.length})`}</button>`:''}
+    <div><b>ไอเทมที่ยังไม่จัด (${unplaced.length})</b> <span style="margin-left:6px">ลากไปวางแทรกซ้าย/ขวาเพื่อเรียงลำดับใน Tier ได้${isHost?' • คลิกขวาเพื่อแก้ชื่อ/ลบ':''}</span></div>
+    ${isHost && unplaced.length?`<button type="button" class="sm ${isConfirmingUnplaced?'danger-solid':'danger'}" data-act="delunplaced">${isConfirmingUnplaced?`ยืนยันลบ ${unplaced.length} รายการออกจากลิสต์?`:`ลบที่ยังไม่จัดทั้งหมด (${unplaced.length})`}</button>`:''}
   </div>
   <div class="pool drop" data-tier="">${pool}</div>
   <div class="row" style="margin-top:14px">
@@ -788,6 +933,7 @@ function voteView(){
     ${!fb.enabled && alreadyVoted?`<button data-act="sharemy">🔗 แชร์ลิงก์พร้อมโหวตของฉัน</button>`:''}
     ${!fb.enabled?`<button data-act="openimp">นำเข้าลิงก์/โค้ดเพื่อน</button>`:''}
   </div>
+  ${isHost?`
   <div class="card">
     <h2>เพิ่มไอเทมในลิสต์ "${esc(lists[cur].name)}"</h2>
     <div class="row"><input type="text" id="newurl" placeholder="วางลิงก์ CurseForge (mc-mods หรือ modpacks)" style="flex-basis:100%"><input type="text" id="newname" placeholder="ชื่อ (เว้นว่างได้ จะดึงจากลิงก์)"><input type="file" id="newimg" accept="image/*"><button class="pri" data-act="additem">เพิ่ม</button></div>
@@ -795,7 +941,7 @@ function voteView(){
       <p class="note" style="margin:0">คัดลอกรูปจากหน้า CurseForge แล้วกด Ctrl+V บนหน้านี้ได้</p>
       <button type="button" class="sm" data-act="copydefault">คัดลอกโค้ดตั้งต้น (สำหรับใส่ index.html)</button>
     </div>
-  </div>`;
+  </div>`:''}`;
 }
 
 function calcStats(){
@@ -893,7 +1039,7 @@ function resView(){
     ${voters.length
       ? `<div class="v-pills">
           <button type="button" class="v-pill ${resBoardOwner==='ALL'?'active':''}" data-viewowner="ALL">📊 รวมทุกคน (${voters.length})</button>
-          ${voters.map(v=>`<span class="v-pill ${resBoardOwner===v?'active':''}" data-viewowner="${esc(v)}">👤 ${esc(v)} <button type="button" class="del-v" data-delvoter="${esc(v)}" title="ลบบัตรของ ${esc(v)}">×</button></span>`).join('')}
+          ${voters.map(v=>`<span class="v-pill ${resBoardOwner===v?'active':''}" data-viewowner="${esc(v)}">👤 ${esc(v)}${isHost?` <button type="button" class="del-v" data-delvoter="${esc(v)}" title="ลบบัตรของ ${esc(v)}">×</button>`:''}</span>`).join('')}
         </div>`
       : `<p class="note" style="margin:0">ยังไม่มีใครส่งโหวตในลิสต์นี้ กลับไปที่แท็บ "จัดเทียร์ของฉัน" เพื่อเริ่มโหวตคนแรกเลย</p>`}
   </div>`;
@@ -998,7 +1144,7 @@ function resView(){
   ${none.length?`
     <div class="pool-h">
       <div><b>${resBoardOwner==='ALL'?'ยังไม่มีโหวต':`${esc(resBoardOwner)} ยังไม่ได้จัด`} (${none.length})</b> <span style="margin-left:6px">กดที่การ์ดเพื่อดูรายละเอียด</span></div>
-      ${resBoardOwner==='ALL'?`<button type="button" class="sm ${isConfirmingUnvoted?'danger-solid':'danger'}" data-act="delunvoted">${isConfirmingUnvoted?`ยืนยันลบ ${none.length} รายการที่ไม่มีโหวต?`:`ลบไอเทมที่ไม่มีโหวต (${none.length})`}</button>`:''}
+      ${isHost && resBoardOwner==='ALL'?`<button type="button" class="sm ${isConfirmingUnvoted?'danger-solid':'danger'}" data-act="delunvoted">${isConfirmingUnvoted?`ยืนยันลบ ${none.length} รายการที่ไม่มีโหวต?`:`ลบไอเทมที่ไม่มีโหวต (${none.length})`}</button>`:''}
     </div>
     <div class="pool res-board">${none.map(x=>tile(x.i)).join('')}</div>
   `:''}
@@ -1044,7 +1190,7 @@ function openModDetail(id){
         </div>
       </div>
       <div class="row">
-        <button class="sm" data-act="editfromdetail" data-id="${esc(it.n)}">แก้ไขชื่อ/รายละเอียด</button>
+        ${isHost?`<button class="sm" data-act="editfromdetail" data-id="${esc(it.n)}">แก้ไขชื่อ/รายละเอียด</button>`:''}
         <button class="sm" data-act="closedetail">ปิด</button>
       </div>
     </div>
@@ -1072,10 +1218,14 @@ function showInfo(){
        <button type="button" class="sm" data-act="nudgeleft" ${idx<=0?'disabled':''} title="เลื่อนไปข้างหน้า (ลูกศรซ้าย)">◀ เลื่อนซ้าย</button>
        <button type="button" class="sm" data-act="nudgeright" ${idx>=arr.length-1?'disabled':''} title="เลื่อนไปข้างหลัง (ลูกศรขวา)">เลื่อนขวา ▶</button>`
     : '';
-  el.innerHTML=`<b>${esc(it.n)}</b>${it.v?`<span class="vb">${esc(it.v)}</span>`:''}${rankControls}<button class="sm" data-act="edit" data-id="${esc(it.n)}">แก้ไขชื่อ / รายละเอียด / ลบ</button>${it.d?`<div>${esc(it.d)}</div>`:''}`;
+  const editBtn=isHost
+    ? `<button class="sm" data-act="edit" data-id="${esc(it.n)}">แก้ไขชื่อ / รายละเอียด / ลบ</button>`
+    : '';
+  el.innerHTML=`<b>${esc(it.n)}</b>${it.v?`<span class="vb">${esc(it.v)}</span>`:''}${rankControls}${editBtn}${it.d?`<div>${esc(it.d)}</div>`:''}`;
 }
 
 function openEdit(id){
+  if(!requireHost()) return;
   const it=lists[cur].items.find(i=>i.n===id);
   if(!it) return;
   editId=id;
@@ -1095,6 +1245,7 @@ function openEdit(id){
 }
 
 async function saveEditItem(){
+  if(!requireHost()) return;
   const it=lists[cur].items.find(i=>i.n===editId);
   if(!it){$('#modal').hidden=true;return;}
   const newName=$('#en').value.trim();
@@ -1189,24 +1340,30 @@ function clearDropIndicators(){
 }
 
 document.addEventListener('contextmenu',e=>{
+  if(!isHost) return;
   if(e.target.closest('a.lk')) return;
   const t=e.target.closest('.tile');
   if(!t) return;
   e.preventDefault();
   openEdit(t.dataset.id);
 });
-document.addEventListener('keydown',e=>{
+document.addEventListener('keydown',async e=>{
   if(e.key==='Escape'){
     $('#modal').hidden=true;
     $('#del-list-modal').hidden=true;
     $('#dmodal').hidden=true;
     $('#imodal').hidden=true;
+    $('#host-modal').hidden=true;
+  }
+  if(e.key==='Enter' && !$('#host-modal').hidden && e.target.id==='host-pass-inp'){
+    e.preventDefault();
+    await loginAsHost();
   }
   if(e.key==='Enter' && !$('#modal').hidden && (e.target.id==='en' || e.target.id==='ev')){
     e.preventDefault();
-    saveEditItem();
+    await saveEditItem();
   }
-  if(view==='vote' && sel && $('#modal').hidden && $('#del-list-modal').hidden && $('#imodal').hidden && $('#dmodal').hidden && document.activeElement.tagName!=='INPUT' && document.activeElement.tagName!=='TEXTAREA'){
+  if(view==='vote' && sel && $('#modal').hidden && $('#del-list-modal').hidden && $('#imodal').hidden && $('#dmodal').hidden && $('#host-modal').hidden && document.activeElement.tagName!=='INPUT' && document.activeElement.tagName!=='TEXTAREA'){
     if(e.key==='ArrowLeft'){e.preventDefault();nudgeItem(sel,-1);}
     if(e.key==='ArrowRight'){e.preventDefault();nudgeItem(sel,1);}
   }
@@ -1286,6 +1443,7 @@ document.addEventListener('click',async e=>{
   if(t.id==='del-list-modal'){$('#del-list-modal').hidden=true;return}
   if(t.id==='dmodal'){$('#dmodal').hidden=true;return}
   if(t.id==='imodal'){$('#imodal').hidden=true;return}
+  if(t.id==='host-modal'){$('#host-modal').hidden=true;return}
   if(t.id==='t-vote'){view='vote';confirmAct=null;render();return}
   if(t.id==='t-res'){view='res';confirmAct=null;render();return}
   if(t.id==='theme'){
@@ -1297,6 +1455,7 @@ document.addEventListener('click',async e=>{
   const dv=t.closest('[data-delvoter]');
   if(dv){
     e.stopPropagation();
+    if(!requireHost()) return;
     const targetV=dv.dataset.delvoter;
     const bs=getBallots();
     const ords=getOrders();
@@ -1372,6 +1531,20 @@ document.addEventListener('click',async e=>{
   const a=t.dataset.act;
   if(!a) return;
 
+  if(a==='openhost'){openHostModal();return}
+  if(a==='closehost'){$('#host-modal').hidden=true;return}
+  if(a==='dologinhost'){await loginAsHost();return}
+  if(a==='dologouthost'){logoutHost();return}
+  if(a==='genhosthash'){
+    if(!requireHost()) return;
+    const newPw=($('#new-host-pass')?.value||'').trim();
+    if(!newPw){toast('กรุณาพิมพ์รหัสผ่านใหม่ก่อน');return}
+    const hex=await sha256Hex(newPw);
+    const snippet=`const HOST_PASSCODE = "";\nconst HOST_PASSCODE_HASH = "${hex}";`;
+    copyText(snippet,'คัดลอกโค้ด Hash แล้ว! นำไปวางทับตรงตั้งค่ารหัส Host ในไฟล์ HTML ได้เลย');
+    return;
+  }
+
   if(a==='toggletags'){showVoterBadges=!showVoterBadges;render();return}
   if(a==='askdellist'){openDeleteListWarning();return}
   if(a==='closedellist'){$('#del-list-modal').hidden=true;return}
@@ -1382,6 +1555,7 @@ document.addEventListener('click',async e=>{
   if(a==='reset'){boardOrder=emptyBoard();dirtyBoard=true;sel=null;confirmAct=null;render()}
 
   if(a==='delunplaced'){
+    if(!requireHost()) return;
     const placedSet=new Set(getAllRankedIds());
     const targets=lists[cur].items.filter(i=>!placedSet.has(i.n)).map(i=>i.n);
     if(!targets.length) return;
@@ -1389,12 +1563,14 @@ document.addEventListener('click',async e=>{
   }
 
   if(a==='delunvoted'){
+    if(!requireHost()) return;
     const targets=calcStats().filter(x=>x.avg===null).map(x=>x.i.n);
     if(!targets.length) return;
     askConfirm('delunvoted',()=>deleteItems(targets));
   }
 
   if(a==='delone'){
+    if(!requireHost()) return;
     if(t.dataset.confirmed!=='1'){
       t.dataset.confirmed='1';
       t.className='danger-solid';
@@ -1467,6 +1643,7 @@ document.addEventListener('click',async e=>{
   }
 
   if(a==='copydefault'){
+    if(!requireHost()) return;
     const cleanLists={};
     Object.entries(lists).forEach(([k,v])=>{
       cleanLists[k]={name:v.name,items:buildCompactItems(v.items,false)};
@@ -1502,6 +1679,7 @@ document.addEventListener('click',async e=>{
   }
 
   if(a==='additem'){
+    if(!requireHost()) return;
     const url=$('#newurl').value.trim();let n=$('#newname').value.trim();
     if(url&&!/^https:\/\/(www\.)?curseforge\.com\/minecraft\/[\w-]+\/[\w-]+/i.test(url)){toast('ลิงก์ต้องเป็นของ curseforge.com/minecraft');return}
     if(!n&&url){n=url.split('?')[0].split('/').filter(Boolean).pop().replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}
@@ -1521,6 +1699,7 @@ document.addEventListener('click',async e=>{
   }
 
   if(a==='newlist'){
+    if(!requireHost()) return;
     $('#main').innerHTML=`<div class="card"><h2>สร้างลิสต์ใหม่</h2><input type="text" id="ln" placeholder="ชื่อลิสต์ เช่น เกมมือถือ, Mod Skyrim" style="width:100%"><textarea id="li" placeholder="ใส่ไอเทมบรรทัดละ 1 อย่าง"></textarea><div class="row"><button class="pri" data-act="savelist">สร้างลิสต์</button><button data-act="cancel">ยกเลิก</button></div></div>`;
   }
   if(a==='cancel') render();
@@ -1530,6 +1709,7 @@ document.addEventListener('click',async e=>{
   if(a==='closedetail'){$('#dmodal').hidden=true}
   if(a==='saveedit') await saveEditItem();
   if(a==='savelist'){
+    if(!requireHost()) return;
     const name=$('#ln').value.trim(),its=[...new Set($('#li').value.split('\n').map(s=>s.trim()).filter(Boolean))];
     if(!name||its.length<2){toast('ใส่ชื่อลิสต์และไอเทมอย่างน้อย 2 อย่าง');return}
     const id='c'+Date.now();
@@ -1541,6 +1721,7 @@ document.addEventListener('click',async e=>{
 });
 
 document.addEventListener('paste',e=>{
+  if(!isHost) return;
   const f=[...((e.clipboardData&&e.clipboardData.files)||[])].find(x=>x.type.startsWith('image/'));
   if(!f||!$('#newname')) return;
   e.preventDefault();
