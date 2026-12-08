@@ -51,6 +51,13 @@ button.danger:hover,button.danger-solid{background:var(--accent);border-color:va
 .tile .vc{position:absolute;bottom:2px;left:2px;z-index:2;background:rgba(0,0,0,.6);color:#ddd;border-radius:4px;font-size:9px;padding:0 4px}
 .tile .lk{position:absolute;top:2px;left:2px;z-index:2;background:rgba(0,0,0,.7);color:#fff;border-radius:4px;font-size:11px;padding:0 5px;text-decoration:none}
 .tile .ver{position:absolute;top:2px;right:2px;z-index:2;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--accent);color:#fff;border-radius:4px;font-size:10px;padding:0 4px}
+
+/* การ์ดผลโหวตแบบแสดงรายชื่อคนโหวตบนการ์ด */
+.tile.rich{width:auto;min-width:94px;max-width:154px;height:auto;min-height:84px;padding:0;flex-direction:column;justify-content:flex-start;background:var(--panel)!important;border:1px solid var(--line)}
+.tile.rich .t-top{position:relative;width:100%;height:68px;display:flex;align-items:center;justify-content:center;padding:4px;color:var(--tile-txt);font-size:12px;line-height:1.15;font-weight:500}
+.tile.rich .v-tags{width:100%;padding:3px 4px;display:flex;flex-wrap:wrap;gap:2px;justify-content:center;background:var(--panel);border-top:1px solid var(--line)}
+.vt{font-size:10px;line-height:1.2;padding:1px 4px;border-radius:3px;color:#1b1b1b;font-weight:600;white-space:nowrap}
+
 .vb{background:var(--accent);color:#fff;border-radius:4px;font-size:12px;padding:0 6px}
 .info{margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);padding:8px 12px;border-radius:8px}.info:empty{display:none}.info div{flex-basis:100%;color:var(--muted);font-size:13px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:12px}.modal[hidden]{display:none}
@@ -68,10 +75,11 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 
 .voter-box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:8px}
 .v-pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.v-pill{display:inline-flex;align-items:center;gap:5px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;cursor:pointer}
-.v-pill.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel));font-weight:500}
+.v-pill{display:inline-flex;align-items:center;gap:5px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:13px;cursor:pointer}
+.v-pill.active{border-color:var(--accent);background:var(--accent);color:#fff;font-weight:500}
+.v-pill.active .del-v{color:rgba(255,255,255,.85)}
 .v-pill .del-v{border:0;background:none;padding:0 2px;color:var(--muted);font-size:14px;line-height:1}
-.v-pill .del-v:hover{color:var(--accent)}
+.v-pill .del-v:hover{color:var(--text)}
 .t-badge{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 6px;border-radius:5px;font-weight:700;font-size:12px;color:#1b1b1b}
 .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
 .grid-2 .card{margin-top:0}
@@ -88,7 +96,7 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 .name-tag{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-size:13px}
 .name-tag.me{border-color:var(--accent);font-weight:500}
 @media (max-width:720px){.grid-2{grid-template-columns:1fr}}
-@media (max-width:560px){.label{width:56px;font-size:22px}.tile{width:68px;height:68px}.tier{min-height:76px}}
+@media (max-width:560px){.label{width:56px;font-size:22px}.tile{width:68px;height:68px}.tier{min-height:76px}.tile.rich{min-width:82px;max-width:136px}.tile.rich .t-top{height:58px}}
 </style>
 </head>
 <body>
@@ -207,6 +215,8 @@ let boardOrder=emptyBoard();
 let pendingImg=null;
 let voterName=localStorage.getItem('tv_me')||'';
 let compareBase='';
+let resBoardOwner='ALL'; // 'ALL' = ผลรวมทั้งกลุ่ม, หรือชื่อเพื่อนคนนั้นเพื่อดูกระดานส่วนตัว
+let showVoterBadges=true; // แสดงป้ายชื่อคนโหวตบนการ์ดในหน้าผลรวม
 let confirmAct=null;
 let confirmTimer=null;
 let dragId=null;
@@ -342,6 +352,7 @@ function applyImportedPayload(data,switchTab=true){
     saveOrders(ords,targetId);
   }
   cur=targetId;
+  resBoardOwner='ALL';
   if(switchTab && voteCount>0) view='res';
   return {targetId,voteCount,listName:data.listName};
 }
@@ -440,6 +451,7 @@ function executeDeleteCurrentList(){
   cur=Object.keys(lists)[0];
   sel=null;
   compareBase='';
+  resBoardOwner='ALL';
   confirmAct=null;
   syncPlaceFromVoter(voterName.trim());
   $('#del-list-modal').hidden=true;
@@ -521,11 +533,28 @@ function tierBadge(k){
   return t?`<span class="t-badge" style="background:${t.c}">${t.k}</span>`:'';
 }
 
-function tile(it,extra=''){
+function tile(it,extra='',votesList=null){
   const h=hash(it.n)%360;
-  const bg=it.img?'':`style="background:hsl(${h} 38% 34%)"`;
+  const bgStyle=`background:hsl(${h} 38% 34%)`;
   const isSel=view==='vote' && sel===it.n;
-  return `<div class="tile${isSel?' sel':''}" draggable="${view==='vote'}" data-id="${esc(it.n)}" ${bg} title="${esc(it.n+(it.v?' ['+it.v+']':'')+(it.d?'\n'+it.d:''))}">${it.img?`<img src="${it.img}" alt=""><span class="cap">${esc(it.n)}</span>`:esc(it.n)}${extra}${it.v?`<span class="ver">${esc(it.v)}</span>`:''}${it.url?`<a class="lk" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" title="เปิดบน CurseForge">↗</a>`:''}</div>`;
+  const titleTip=esc(it.n+(it.v?' ['+it.v+']':'')+(it.d?'\n'+it.d:''));
+
+  // การ์ดผลรวมแบบแสดงรายชื่อคนโหวตบนการ์ด
+  if(votesList && votesList.length){
+    const sortedVotes=[...votesList].sort((a,b)=>b.val-a.val);
+    const tagsHtml=sortedVotes.map(v=>`<span class="vt" style="background:${TIER_MAP[v.tier].c}">${esc(v.voter)}:${v.tier}</span>`).join('');
+    return `<div class="tile rich" data-id="${esc(it.n)}" title="${titleTip}">
+      <div class="t-top" ${it.img?'':`style="${bgStyle}"`}>
+        ${it.img?`<img src="${it.img}" alt=""><span class="cap">${esc(it.n)}</span>`:esc(it.n)}
+        ${extra}
+        ${it.v?`<span class="ver">${esc(it.v)}</span>`:''}
+        ${it.url?`<a class="lk" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" title="เปิดบน CurseForge">↗</a>`:''}
+      </div>
+      <div class="v-tags">${tagsHtml}</div>
+    </div>`;
+  }
+
+  return `<div class="tile${isSel?' sel':''}" draggable="${view==='vote'}" data-id="${esc(it.n)}" ${it.img?'':`style="${bgStyle}"`} title="${titleTip}">${it.img?`<img src="${it.img}" alt=""><span class="cap">${esc(it.n)}</span>`:esc(it.n)}${extra}${it.v?`<span class="ver">${esc(it.v)}</span>`:''}${it.url?`<a class="lk" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" title="เปิดบน CurseForge">↗</a>`:''}</div>`;
 }
 
 function render(){
@@ -664,31 +693,73 @@ function calcComparisons(base){
 
 function resView(){
   const bs=getBallots();
+  const ords=getOrders();
   const voters=Object.keys(bs);
+  if(resBoardOwner!=='ALL' && !bs[resBoardOwner]){
+    resBoardOwner='ALL';
+  }
   const st=calcStats();
   const tierOf=a=>a>=4.5?'S':a>=3.5?'A':a>=2.5?'B':a>=1.5?'C':a>=0.5?'D':'F';
 
+  // แถบเลือกดูผลรวม หรือ แยกดูเทียร์ของแต่ละคน
   const rosterHtml=`
   <div class="voter-box">
     <div class="row" style="justify-content:space-between">
-      <div><b>โหวตแล้วทั้งหมด ${voters.length} คน</b> <span class="note" style="margin-left:4px">(กดที่การ์ด Mod เพื่อดูว่าใครให้เทียร์อะไร)</span></div>
+      <div><b>เลือกดูกระดานเทียร์ (${voters.length} คน)</b></div>
       <div class="row">
+        ${resBoardOwner==='ALL' && voters.length
+          ? `<button type="button" class="sm ${showVoterBadges?'on':''}" data-act="toggletags">🏷️ ชื่อคนโหวตบนการ์ด: ${showVoterBadges?'เปิด':'ปิด'}</button>`
+          : ''}
         ${voters.length?`<button class="sm pri" data-act="shareall">🔗 แชร์ลิงก์พร้อมผลโหวต</button>`:''}
         <button class="sm" data-act="openimp">นำเข้าลิงก์/โค้ดเพื่อน</button>
       </div>
     </div>
     ${voters.length
-      ? `<div class="v-pills">${voters.map(v=>`<span class="v-pill ${v===voterName.trim()?'active':''}">${esc(v)} <button type="button" class="del-v" data-delvoter="${esc(v)}" title="ลบบัตรของ ${esc(v)}">×</button></span>`).join('')}</div>`
+      ? `<div class="v-pills">
+          <button type="button" class="v-pill ${resBoardOwner==='ALL'?'active':''}" data-viewowner="ALL">📊 รวมทุกคน (${voters.length})</button>
+          ${voters.map(v=>`<span class="v-pill ${resBoardOwner===v?'active':''}" data-viewowner="${esc(v)}">👤 ${esc(v)} <button type="button" class="del-v" data-delvoter="${esc(v)}" title="ลบบัตรของ ${esc(v)}">×</button></span>`).join('')}
+        </div>`
       : `<p class="note" style="margin:0">ยังไม่มีใครส่งโหวตในลิสต์นี้ กลับไปที่แท็บ "จัดเทียร์ของฉัน" เพื่อเริ่มโหวตคนแรกเลย</p>`}
   </div>`;
 
-  const board=TIERS.map(t=>{
-    const g=st
-      .filter(x=>x.avg!==null&&tierOf(x.avg)===t.k)
-      .sort((a,b)=>b.avg-a.avg || a.avgRank-b.avgRank || b.N-a.N);
-    return `<div class="tier"><div class="label" style="background:${t.c}">${t.k}</div><div class="drop">${g.map(x=>tile(x.i,`<span class="vc">${x.N}คน</span><span class="sc">${x.avg.toFixed(1)}</span>`)).join('')}</div></div>`;
-  }).join('');
-  const none=st.filter(x=>x.avg===null);
+  let board='';
+  let none=[];
+  let modeBanner='';
+
+  if(resBoardOwner==='ALL'){
+    // โหมดผลโหวตรวมทั้งกลุ่ม
+    board=TIERS.map(t=>{
+      const g=st
+        .filter(x=>x.avg!==null&&tierOf(x.avg)===t.k)
+        .sort((a,b)=>b.avg-a.avg || a.avgRank-b.avgRank || b.N-a.N);
+      return `<div class="tier"><div class="label" style="background:${t.c}">${t.k}</div><div class="drop">${g.map(x=>tile(x.i,`<span class="vc">${x.N}คน</span><span class="sc">${x.avg.toFixed(1)}</span>`,showVoterBadges?x.votes:null)).join('')}</div></div>`;
+    }).join('');
+    none=st.filter(x=>x.avg===null);
+  }else{
+    // โหมดแยกดู Tier List ส่วนตัวของเพื่อนแต่ละคน
+    const ownerBallot=bs[resBoardOwner]||{};
+    const savedOrd=Array.isArray(ords[resBoardOwner])?ords[resBoardOwner]:[];
+    const rankIndex=new Map(savedOrd.map((id,idx)=>[id,idx]));
+    const votedCount=Object.keys(ownerBallot).filter(n=>lists[cur].items.some(i=>i.n===n)).length;
+
+    modeBanner=`<div class="row" style="justify-content:space-between;margin-bottom:8px;padding:0 2px">
+      <div>กำลังดูเทียร์ส่วนตัวของ <b>👤 ${esc(resBoardOwner)}</b> <span class="note">(จัดไว้ ${votedCount}/${lists[cur].items.length} รายการ)</span></div>
+      <button type="button" class="sm" data-pickvoter="${esc(resBoardOwner)}">✏️ แก้ไขกระดานของ ${esc(resBoardOwner)}</button>
+    </div>`;
+
+    board=TIERS.map(t=>{
+      const g=lists[cur].items
+        .filter(i=>ownerBallot[i.n]!==undefined && VAL_TO_TIER[ownerBallot[i.n]]?.k===t.k)
+        .sort((a,b)=>{
+          const ia=rankIndex.has(a.n)?rankIndex.get(a.n):9999;
+          const ib=rankIndex.has(b.n)?rankIndex.get(b.n):9999;
+          return ia-ib;
+        });
+      return `<div class="tier"><div class="label" style="background:${t.c}">${t.k}</div><div class="drop">${g.map(i=>tile(i)).join('')}</div></div>`;
+    }).join('');
+    none=st.filter(x=>ownerBallot[x.i.n]===undefined);
+  }
+
   const isConfirmingUnvoted=confirmAct==='delunvoted';
 
   const debates=st
@@ -748,11 +819,12 @@ function resView(){
 
   return `
   ${rosterHtml}
+  ${modeBanner}
   <div class="board res-board">${board}</div>
   ${none.length?`
     <div class="pool-h">
-      <div><b>ยังไม่มีโหวต (${none.length})</b> <span style="margin-left:6px">กดที่การ์ดเพื่อดูรายละเอียด</span></div>
-      <button type="button" class="sm ${isConfirmingUnvoted?'danger-solid':'danger'}" data-act="delunvoted">${isConfirmingUnvoted?`ยืนยันลบ ${none.length} รายการที่ไม่มีโหวต?`:`ลบไอเทมที่ไม่มีโหวต (${none.length})`}</button>
+      <div><b>${resBoardOwner==='ALL'?'ยังไม่มีโหวต':`${esc(resBoardOwner)} ยังไม่ได้จัด`} (${none.length})</b> <span style="margin-left:6px">กดที่การ์ดเพื่อดูรายละเอียด</span></div>
+      ${resBoardOwner==='ALL'?`<button type="button" class="sm ${isConfirmingUnvoted?'danger-solid':'danger'}" data-act="delunvoted">${isConfirmingUnvoted?`ยืนยันลบ ${none.length} รายการที่ไม่มีโหวต?`:`ลบไอเทมที่ไม่มีโหวต (${none.length})`}</button>`:''}
     </div>
     <div class="pool res-board">${none.map(x=>tile(x.i)).join('')}</div>
   `:''}
@@ -766,7 +838,7 @@ function resView(){
       ${compHtml}
     </div>
   </div>
-  <p class="note">เทียร์รวมคำนวณจากค่าเฉลี่ยของทุกคนที่โหวต Mod นั้น (S=5, A=4, B=3, C=2, D=1, F=0) หากคะแนนเท่ากันจะเรียงตามลำดับที่กลุ่มจัดไว้</p>`;
+  <p class="note">กดที่ชื่อแต่ละคนด้านบนเพื่อแยกดู Tier List ของคนนั้นๆ หรือกดที่การ์ด Mod เพื่อดูรายละเอียดคะแนน</p>`;
 }
 
 function openModDetail(id){
@@ -1041,20 +1113,10 @@ document.addEventListener('click',async e=>{
     return;
   }
 
-  const pv=t.closest('[data-pickvoter]');
-  if(pv){
-    voterName=pv.dataset.pickvoter;
-    localStorage.setItem('tv_me',voterName);
-    syncPlaceFromVoter(voterName);
-    sel=null;
-    confirmAct=null;
-    render();
-    toast('โหลดบัตรโหวตของ '+voterName+' แล้ว');
-    return;
-  }
-
+  // ลบบัตรผู้โหวตรายบุคคล
   const dv=t.closest('[data-delvoter]');
   if(dv){
+    e.stopPropagation();
     const targetV=dv.dataset.delvoter;
     const bs=getBallots();
     const ords=getOrders();
@@ -1063,8 +1125,32 @@ document.addEventListener('click',async e=>{
     saveBallots(bs);
     saveOrders(ords);
     if(compareBase===targetV) compareBase='';
+    if(resBoardOwner===targetV) resBoardOwner='ALL';
     render();
     toast('ลบบัตรของ '+targetV+' แล้ว');
+    return;
+  }
+
+  // สลับดูกระดานผลรวม หรือ แยกดูเทียร์ของเพื่อนแต่ละคน
+  const vo=t.closest('[data-viewowner]');
+  if(vo){
+    resBoardOwner=vo.dataset.viewowner;
+    confirmAct=null;
+    render();
+    return;
+  }
+
+  // โหลดบัตรของเพื่อนคนนั้นไปแก้ไขในหน้า "จัดเทียร์ของฉัน"
+  const pv=t.closest('[data-pickvoter]');
+  if(pv){
+    voterName=pv.dataset.pickvoter;
+    localStorage.setItem('tv_me',voterName);
+    syncPlaceFromVoter(voterName);
+    sel=null;
+    confirmAct=null;
+    view='vote';
+    render();
+    toast('โหลดบัตรโหวตของ '+voterName+' แล้ว');
     return;
   }
 
@@ -1079,6 +1165,7 @@ document.addEventListener('click',async e=>{
     cur=l.dataset.list;
     sel=null;
     compareBase='';
+    resBoardOwner='ALL';
     confirmAct=null;
     syncPlaceFromVoter(voterName.trim());
     render();
@@ -1104,6 +1191,7 @@ document.addEventListener('click',async e=>{
   const a=t.dataset.act;
   if(!a) return;
 
+  if(a==='toggletags'){showVoterBadges=!showVoterBadges;render();return}
   if(a==='askdellist'){openDeleteListWarning();return}
   if(a==='closedellist'){$('#del-list-modal').hidden=true;return}
   if(a==='confirmdellist'){executeDeleteCurrentList();return}
@@ -1170,6 +1258,7 @@ document.addEventListener('click',async e=>{
     saveBallots(bs);
     saveOrders(ords);
     compareBase=name;
+    resBoardOwner='ALL';
     confirmAct=null;
     view='res';
     render();
@@ -1256,7 +1345,7 @@ document.addEventListener('click',async e=>{
     const id='c'+Date.now();
     lists[id]={name,items:its.map(n=>({n,s:null}))};
     store.set('tv_lists',lists);
-    cur=id;boardOrder=emptyBoard();compareBase='';confirmAct=null;view='vote';render();
+    cur=id;boardOrder=emptyBoard();compareBase='';resBoardOwner='ALL';confirmAct=null;view='vote';render();
   }
 });
 
