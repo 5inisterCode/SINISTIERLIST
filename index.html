@@ -26,7 +26,7 @@ button.sm{padding:4px 10px;font-size:13px}
 button.danger{border-color:var(--accent);color:var(--accent)}
 button.danger:hover,button.danger-solid{background:var(--accent);border-color:var(--accent);color:#fff}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.tabs,.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabs,.chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .tabs button,.chips button{border-radius:999px}
 .on{background:var(--text)!important;color:var(--bg)!important;border-color:var(--text)!important}
 .board{border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--line)}
@@ -62,6 +62,7 @@ input[type=text],textarea,select{background:var(--bg);border:1px solid var(--lin
 input[type=text]{flex:1;min-width:150px}
 textarea{width:100%;min-height:80px;margin:8px 0}
 .note{color:var(--muted);font-size:13px;margin:6px 0 0}
+.warn-box{background:color-mix(in srgb,var(--accent) 11%,var(--panel));border:1px solid var(--accent);border-radius:8px;padding:10px 12px;margin:10px 0 14px;font-size:14px;line-height:1.55}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:92vw;text-align:center}
 .toast.show{opacity:1}
 
@@ -118,6 +119,9 @@ textarea{width:100%;min-height:80px;margin:8px 0}
   </div>
   <button type="button" class="danger" id="btn-delone" data-act="delone">ลบไอเทมนี้</button>
 </div></div></div>
+
+<!-- Modal แจ้งเตือนก่อนลบ Tierlist -->
+<div class="modal" id="del-list-modal" hidden><div class="card" style="margin:0;width:min(440px,92vw)" id="del-list-body"></div></div>
 
 <!-- Modal ดูรายละเอียดผลโหวตราย Mod -->
 <div class="modal" id="dmodal" hidden><div class="card" style="margin:0;width:min(480px,94vw);max-height:86vh;overflow:auto" id="dbody"></div></div>
@@ -206,7 +210,7 @@ let compareBase='';
 let confirmAct=null;
 let confirmTimer=null;
 let dragId=null;
-let dropTarget=null; // { refId, pos: 'before'|'after' }
+let dropTarget=null;
 
 function getTierOf(id){
   for(const k of TIER_KEYS){
@@ -392,6 +396,57 @@ function deleteItems(namesToRemove){
   toast(`ลบไอเทมออกจากลิสต์แล้ว ${namesToRemove.length} รายการ`);
 }
 
+function openDeleteListWarning(){
+  const listIds=Object.keys(lists);
+  if(listIds.length<=1){
+    toast('ต้องมีลิสต์เหลืออยู่อย่างน้อย 1 ลิสต์ (สร้างลิสต์ใหม่ก่อนแล้วค่อยลบลิสต์นี้)');
+    return;
+  }
+  const targetList=lists[cur];
+  const itemCnt=targetList.items.length;
+  const voterCnt=Object.keys(getBallots(cur)).length;
+
+  $('#del-list-body').innerHTML=`
+    <h2 style="color:var(--accent);margin:0 0 6px">⚠️ คำเตือน: ยืนยันการลบ Tierlist</h2>
+    <div class="warn-box">
+      คุณกำลังจะลบลิสต์ <b>"${esc(targetList.name)}"</b> ออกจากระบบอย่างถาวร<br>
+      • รายการไอเทม/Mod ทั้งหมด <b>${itemCnt} รายการ</b> จะหายไป<br>
+      • ผลโหวตของกลุ่มทั้งหมด <b>${voterCnt} คน</b> ในลิสต์นี้จะถูกลบทิ้งและกู้คืนไม่ได้
+    </div>
+    <div class="row" style="justify-content:flex-end">
+      <button type="button" data-act="closedellist">ยกเลิก</button>
+      <button type="button" class="pri" data-act="confirmdellist">⚠️ ยืนยันลบลิสต์ถาวร</button>
+    </div>
+  `;
+  $('#del-list-modal').hidden=false;
+}
+
+function executeDeleteCurrentList(){
+  const listIds=Object.keys(lists);
+  if(listIds.length<=1){
+    $('#del-list-modal').hidden=true;
+    return;
+  }
+  const oldId=cur;
+  const oldName=lists[oldId].name;
+  delete lists[oldId];
+  store.set('tv_lists',lists);
+  try{
+    localStorage.removeItem('tv_ballots_'+oldId);
+    localStorage.removeItem('tv_orders_'+oldId);
+    localStorage.removeItem('tv_votes_'+oldId);
+  }catch(e){}
+
+  cur=Object.keys(lists)[0];
+  sel=null;
+  compareBase='';
+  confirmAct=null;
+  syncPlaceFromVoter(voterName.trim());
+  $('#del-list-modal').hidden=true;
+  render();
+  toast(`ลบลิสต์ "${oldName}" เรียบร้อยแล้ว`);
+}
+
 function getBallots(listId=cur){
   const key='tv_ballots_'+listId;
   let b=store.get(key,null);
@@ -476,10 +531,13 @@ function tile(it,extra=''){
 function render(){
   $('#t-vote').className=view==='vote'?'on':'';
   $('#t-res').className=view==='res'?'on':'';
-  $('#chips').innerHTML=Object.keys(lists).map(k=>{
+  const listKeys=Object.keys(lists);
+  $('#chips').innerHTML=listKeys.map(k=>{
     const cnt=Object.keys(getBallots(k)).length;
     return `<button data-list="${k}" class="${k===cur?'on':''}">${esc(lists[k].name)}${cnt?` (${cnt})`:''}</button>`;
-  }).join('')+'<button data-act="newlist">+ สร้างลิสต์ใหม่</button>';
+  }).join('')
+  +'<button data-act="newlist">+ สร้างลิสต์ใหม่</button>'
+  +(listKeys.length>1?`<button data-act="askdellist" class="danger sm" title="ลบลิสต์ที่กำลังเลือกอยู่">🗑️ ลบลิสต์นี้</button>`:'');
   $('#main').innerHTML=view==='vote'?voteView():resView();
   if(view==='vote') showInfo();
 }
@@ -887,6 +945,7 @@ document.addEventListener('contextmenu',e=>{
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
     $('#modal').hidden=true;
+    $('#del-list-modal').hidden=true;
     $('#dmodal').hidden=true;
     $('#imodal').hidden=true;
   }
@@ -894,7 +953,7 @@ document.addEventListener('keydown',e=>{
     e.preventDefault();
     saveEditItem();
   }
-  if(view==='vote' && sel && $('#modal').hidden && $('#imodal').hidden && $('#dmodal').hidden && document.activeElement.tagName!=='INPUT' && document.activeElement.tagName!=='TEXTAREA'){
+  if(view==='vote' && sel && $('#modal').hidden && $('#del-list-modal').hidden && $('#imodal').hidden && $('#dmodal').hidden && document.activeElement.tagName!=='INPUT' && document.activeElement.tagName!=='TEXTAREA'){
     if(e.key==='ArrowLeft'){e.preventDefault();nudgeItem(sel,-1);}
     if(e.key==='ArrowRight'){e.preventDefault();nudgeItem(sel,1);}
   }
@@ -971,6 +1030,7 @@ document.addEventListener('drop',e=>{
 document.addEventListener('click',async e=>{
   const t=e.target;
   if(t.id==='modal'){$('#modal').hidden=true;return}
+  if(t.id==='del-list-modal'){$('#del-list-modal').hidden=true;return}
   if(t.id==='dmodal'){$('#dmodal').hidden=true;return}
   if(t.id==='imodal'){$('#imodal').hidden=true;return}
   if(t.id==='t-vote'){view='vote';confirmAct=null;render();return}
@@ -1043,6 +1103,10 @@ document.addEventListener('click',async e=>{
 
   const a=t.dataset.act;
   if(!a) return;
+
+  if(a==='askdellist'){openDeleteListWarning();return}
+  if(a==='closedellist'){$('#del-list-modal').hidden=true;return}
+  if(a==='confirmdellist'){executeDeleteCurrentList();return}
 
   if(a==='nudgeleft'&&sel){nudgeItem(sel,-1);return}
   if(a==='nudgeright'&&sel){nudgeItem(sel,1);return}
