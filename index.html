@@ -68,6 +68,7 @@ input[type=text],input[type=password]{flex:1;min-width:150px}
 textarea{width:100%;min-height:80px;margin:8px 0}
 .note{color:var(--muted);font-size:13px;margin:6px 0 0}
 .warn-box{background:color-mix(in srgb,var(--accent) 11%,var(--panel));border:1px solid var(--accent);border-radius:8px;padding:10px 12px;margin:10px 0 14px;font-size:14px;line-height:1.55}
+.ok-box{background:color-mix(in srgb,#2ea043 13%,var(--panel));border:1px solid #2ea043;border-radius:8px;padding:10px 12px;margin:10px 0 14px;font-size:14px;line-height:1.55}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:92vw;text-align:center}
 .toast.show{opacity:1}
 
@@ -116,7 +117,7 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 <div class="toast" id="toast"></div>
 
 <!-- Modal เข้าสู่ระบบ / จัดการสิทธิ์ Host -->
-<div class="modal" id="host-modal" hidden><div class="card" style="margin:0;width:min(440px,92vw)" id="host-body"></div></div>
+<div class="modal" id="host-modal" hidden><div class="card" style="margin:0;width:min(450px,92vw)" id="host-body"></div></div>
 
 <!-- Modal แก้ไขชื่อ / รายละเอียด / ลบไอเทมรายตัว (เฉพาะ Host) -->
 <div class="modal" id="modal" hidden><div class="card" style="margin:0;width:min(420px,92vw)"><h2 id="mh">แก้ไขไอเทม</h2>
@@ -147,15 +148,16 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 
 <script type="module">
 // =========================================================================
-// [1. ตั้งค่า FIREBASE REALTIME DATABASE]
+// [1. ตั้งค่า FIREBASE REALTIME DATABASE & API KEY]
+// - FIREBASE_DB_URL: ลิงก์ Realtime Database ของคุณ
+// - FIREBASE_API_KEY: รหัส Web API Key (AIzaSy...) จาก Firebase Console > Project Settings
 // =========================================================================
 const FIREBASE_DB_URL = "https://mytierlistproject-default-rtdb.asia-southeast1.firebasedatabase.app/";
+const FIREBASE_API_KEY = "AIzaSyBk-S2Q7TQ8gPIjNlXaEVvYn3-ullCXPeM";
 
 // =========================================================================
 // [2. ตั้งค่ารหัสผ่านสำหรับ HOST (เจ้าของเว็บไซต์)]
-// - ใส่รหัสผ่านตรง HOST_PASSCODE (เช่น "admin1234")
-// - หรือถ้าไม่อยากให้คนอื่นเห็นรหัสจาก View Page Source ให้ใส่ค่า SHA-256 ตรง HOST_PASSCODE_HASH
-//   (กดปุ่ม "🔑 Host" -> เข้าสู่ระบบ -> กด "คัดลอกโค้ด Hash" เพื่อสร้างค่าอัตโนมัติได้)
+// - ต้องตรงกับค่าใน Firebase Realtime Database > tiervote_auth > secret
 // =========================================================================
 const HOST_PASSCODE = "admin1234";
 const HOST_PASSCODE_HASH = "ac9689e2272427085e35b9d3e3e8bed88cb3434828b43b86fc0596cad4c6e270";
@@ -267,7 +269,7 @@ let dragId=null;
 let dropTarget=null;
 
 // Firebase State
-let fb={enabled:false,db:null,ref:null,set:null,update:null,remove:null,uid:null};
+let fb={enabled:false,db:null,ref:null,set:null,update:null,remove:null,uid:null,adminVerified:false,authError:''};
 
 function setSyncStatus(text,color=''){
   const el=$('#sync-status');
@@ -277,14 +279,33 @@ function setSyncStatus(text,color=''){
 }
 
 async function registerFirebaseAdmin(){
-  if(!fb.enabled || !fb.uid || !isHost || !hostSessionSecret) return;
+  if(!fb.enabled) return {ok:true};
+  if(!isHost || !hostSessionSecret){
+    fb.adminVerified=false;
+    return {ok:false,reason:'ยังไม่ได้เข้าสู่ระบบ Host'};
+  }
+  if(!fb.uid){
+    fb.adminVerified=false;
+    return {ok:false,reason:fb.authError||'ยังไม่ได้รับสิทธิ์ UID จาก Firebase Auth (ตรวจสอบ FIREBASE_API_KEY และการเปิด Anonymous Sign-in)'};
+  }
   try{
     await fb.set(fb.ref(fb.db,`tiervote_auth/admins/${fb.uid}`),hostSessionSecret);
-  }catch(e){}
+    fb.adminVerified=true;
+    fb.authError='';
+    return {ok:true};
+  }catch(e){
+    fb.adminVerified=false;
+    const msg=(e&&e.code==='PERMISSION_DENIED')
+      ? 'รหัสผ่านไม่ตรงกับค่า secret ใน Firebase (tiervote_auth/secret)'
+      : (e?.message||'บันทึกสิทธิ์แอดมินไม่สำเร็จ');
+    fb.authError=msg;
+    return {ok:false,reason:msg};
+  }
 }
 
 async function initFirebase(){
   const rawUrl=(FIREBASE_DB_URL||'').trim().replace(/\/+$/,'');
+  const apiKey=(FIREBASE_API_KEY||'').trim();
   if(!rawUrl || !/^https:\/\/.+\.(firebaseio\.com|firebasedatabase\.app)$/i.test(rawUrl)){
     setSyncStatus('🟡 โหมดออฟไลน์ (ยังไม่ใส่ Firebase URL)');
     return;
@@ -295,23 +316,33 @@ async function initFirebase(){
       import('https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js'),
       import('https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js')
     ]);
-    const app=initializeApp({databaseURL:rawUrl});
+    const fbCfg=apiKey?{apiKey,databaseURL:rawUrl}:{databaseURL:rawUrl};
+    const app=initializeApp(fbCfg);
     const db=getDatabase(app);
-    fb={enabled:true,db,ref,set,update,remove,uid:null};
+    fb={enabled:true,db,ref,set,update,remove,uid:null,adminVerified:false,authError:''};
 
-    try{
-      const {getAuth,signInAnonymously}=await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
-      const auth=getAuth(app);
-      const cred=await signInAnonymously(auth);
-      fb.uid=cred?.user?.uid||null;
-      await registerFirebaseAdmin();
-    }catch(e){}
+    if(location.protocol==='file:'){
+      fb.authError='เปิดไฟล์ผ่าน file:/// โดยตรง ระบบยืนยันตัวตน Host จะไม่ทำงาน (กรุณาเปิดผ่าน https:// หรือ http://localhost)';
+    }else if(!apiKey){
+      fb.authError='ยังไม่ได้ใส่ค่า FIREBASE_API_KEY ในโค้ด HTML (จึงยืนยันสิทธิ์ Host กับฐานข้อมูลไม่ได้)';
+    }else{
+      try{
+        const {getAuth,signInAnonymously}=await import('https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js');
+        const auth=getAuth(app);
+        const cred=await signInAnonymously(auth);
+        fb.uid=cred?.user?.uid||null;
+        if(isHost) await registerFirebaseAdmin();
+      }catch(e){
+        console.error(e);
+        fb.authError=`Firebase Auth ล้มเหลว (${e.code||e.message})`;
+      }
+    }
 
     onValue(ref(db,'tiervote'),(snap)=>{
       setSyncStatus('🟢 ซิงค์สด (Firebase)','#2ea043');
       const val=snap.val();
       if(!val || !val.lists || !Object.keys(val.lists).length){
-        if(isHost) pushAllLocalToFirebase();
+        if(isHost && fb.adminVerified) pushAllLocalToFirebase();
         return;
       }
 
@@ -374,6 +405,12 @@ function safeLiveRender(){
   render();
 }
 
+function showFbWriteError(err){
+  console.error(err);
+  const detail=fb.authError||(err?.code==='PERMISSION_DENIED'?'ไม่มีสิทธิ์เขียนข้อมูล (กดปุ่ม Host เพื่อดูสาเหตุ)':(err?.message||'เกิดข้อผิดพลาด'));
+  toast('❌ บันทึกลง Firebase ไม่ได้: '+detail);
+}
+
 async function pushAllLocalToFirebase(){
   if(!fb.enabled || !isHost) return;
   const payloadLists={};
@@ -396,24 +433,30 @@ async function pushAllLocalToFirebase(){
       });
     }
   });
-  await fb.set(fb.ref(fb.db,'tiervote'),{lists:payloadLists,ballots:payloadBallots});
+  try{
+    await fb.set(fb.ref(fb.db,'tiervote'),{lists:payloadLists,ballots:payloadBallots});
+  }catch(e){showFbWriteError(e);}
 }
 
 async function fbSaveListMeta(listId=cur){
   if(!fb.enabled || !isHost || !lists[listId]) return;
-  await fb.set(fb.ref(fb.db,`tiervote/lists/${listId}`),{
-    name:lists[listId].name,
-    items:buildCompactItems(lists[listId].items,true)
-  });
+  try{
+    await fb.set(fb.ref(fb.db,`tiervote/lists/${listId}`),{
+      name:lists[listId].name,
+      items:buildCompactItems(lists[listId].items,true)
+    });
+  }catch(e){showFbWriteError(e);}
 }
 
 async function fbSaveSingleBallot(listId,vName,votesObj,orderArr){
   if(!fb.enabled) return;
-  await fb.set(fb.ref(fb.db,`tiervote/ballots/${listId}/${toFbKey(vName)}`),{
-    name:vName,
-    votes:votesObj,
-    order:orderArr||[]
-  });
+  try{
+    await fb.set(fb.ref(fb.db,`tiervote/ballots/${listId}/${toFbKey(vName)}`),{
+      name:vName,
+      votes:votesObj,
+      order:orderArr||[]
+    });
+  }catch(e){showFbWriteError(e);}
 }
 
 async function fbSaveAllBallotsForList(listId=cur){
@@ -428,20 +471,26 @@ async function fbSaveAllBallotsForList(listId=cur){
       order:ords[vName]||[]
     };
   });
-  await fb.set(fb.ref(fb.db,`tiervote/ballots/${listId}`),Object.keys(node).length?node:null);
+  try{
+    await fb.set(fb.ref(fb.db,`tiervote/ballots/${listId}`),Object.keys(node).length?node:null);
+  }catch(e){showFbWriteError(e);}
 }
 
 async function fbRemoveSingleBallot(listId,vName){
   if(!fb.enabled || !isHost) return;
-  await fb.remove(fb.ref(fb.db,`tiervote/ballots/${listId}/${toFbKey(vName)}`));
+  try{
+    await fb.remove(fb.ref(fb.db,`tiervote/ballots/${listId}/${toFbKey(vName)}`));
+  }catch(e){showFbWriteError(e);}
 }
 
 async function fbRemoveWholeList(listId){
   if(!fb.enabled || !isHost) return;
-  await fb.update(fb.ref(fb.db,'tiervote'),{
-    [`lists/${listId}`]:null,
-    [`ballots/${listId}`]:null
-  });
+  try{
+    await fb.update(fb.ref(fb.db,'tiervote'),{
+      [`lists/${listId}`]:null,
+      [`ballots/${listId}`]:null
+    });
+  }catch(e){showFbWriteError(e);}
 }
 
 function getTierOf(id){
@@ -722,13 +771,17 @@ function openHostModal(){
     $('#host-modal').hidden=false;
     setTimeout(()=>$('#host-pass-inp')?.focus(),30);
   }else{
+    const fbStatusHtml=!fb.enabled
+      ? `<div class="warn-box" style="margin:8px 0 12px">🟡 ทำงานในโหมดออฟไลน์ (ยังไม่เชื่อมต่อ Firebase)</div>`
+      : fb.adminVerified
+        ? `<div class="ok-box" style="margin:8px 0 12px">🟢 <b>ยืนยันสิทธิ์กับ Firebase สำเร็จแล้ว</b><br>คุณสามารถเพิ่ม/แก้ไข Mod ลบไอเทม ลบลิสต์ และลบบัตรโหวตได้</div>`
+        : `<div class="warn-box" style="margin:8px 0 12px">🔴 <b>ยังไม่ได้รับสิทธิ์เขียนข้อมูลบน Firebase:</b><br>${esc(fb.authError||'ตรวจสอบการตั้งค่า API Key และ Anonymous Auth')}</div>`;
+
     $('#host-body').innerHTML=`
       <h2 style="margin:0 0 6px">👑 สถานะ: Host (เจ้าของเว็บไซต์)</h2>
-      <div class="warn-box" style="margin:8px 0 12px">
-        ปลดล็อกสิทธิ์ผู้ดูแลเรียบร้อยแล้ว คุณสามารถสร้างลิสต์ เพิ่ม/แก้ไข Mod ลบไอเทม ลบลิสต์ และลบบัตรโหวตได้
-      </div>
+      ${fbStatusHtml}
       <div style="border-top:1px solid var(--line);padding-top:10px;margin-top:10px">
-        <b style="font-size:13px">🔐 เปลี่ยนรหัสผ่าน / สร้าง Hash (กันคนแอบดูรหัสจาก Source Code)</b>
+        <b style="font-size:13px">🔐 สร้าง Hash รหัสผ่าน (กันคนแอบดูรหัสจาก Source Code)</b>
         <p class="note" style="margin:4px 0 6px">พิมพ์รหัสผ่านใหม่ที่ต้องการ แล้วกดคัดลอกโค้ดไปวางทับตรงตั้งค่าด้านบนของไฟล์ HTML</p>
         <div class="row">
           <input type="password" id="new-host-pass" placeholder="รหัสผ่าน Host ใหม่">
@@ -752,10 +805,15 @@ async function loginAsHost(){
     hostSessionSecret=pw;
     localStorage.setItem('tv_host_sig',hostConfigSig);
     sessionStorage.setItem('tv_host_sec',pw);
-    $('#host-modal').hidden=true;
+    const reg=await registerFirebaseAdmin();
     render();
-    toast('👑 เข้าสู่ระบบ Host สำเร็จ');
-    await registerFirebaseAdmin();
+    if(fb.enabled && !reg.ok){
+      openHostModal();
+      toast('⚠️ เข้าระบบได้ แต่ยังติดสิทธิ์ Firebase (ดูรายละเอียดในหน้าต่าง)');
+    }else{
+      $('#host-modal').hidden=true;
+      toast('👑 เข้าสู่ระบบ Host สำเร็จ');
+    }
   }else{
     toast('❌ รหัสผ่าน Host ไม่ถูกต้อง');
     if(inp){inp.value='';inp.focus();}
@@ -765,6 +823,7 @@ async function loginAsHost(){
 function logoutHost(){
   isHost=false;
   hostSessionSecret='';
+  fb.adminVerified=false;
   confirmAct=null;
   localStorage.removeItem('tv_host_sig');
   sessionStorage.removeItem('tv_host_sec');
@@ -841,7 +900,7 @@ function toast(m){
   const t=$('#toast');
   t.textContent=m;
   t.classList.add('show');
-  setTimeout(()=>t.classList.remove('show'),2600);
+  setTimeout(()=>t.classList.remove('show'),3200);
 }
 
 function tierBadge(k){
