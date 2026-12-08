@@ -977,7 +977,7 @@ function voteView(){
       <input type="text" id="vname" value="${esc(voterName)}" placeholder="ใส่ชื่อเล่นของคุณ (เช่น บีม, นัท)" maxlength="24">
       ${alreadyVoted?'<span class="vb">ส่งแล้ว (ส่งซ้ำเพื่อแก้ไขทับของเดิม)</span>':'<span class="note" style="margin:0">1 คน 1 บัตร</span>'}
     </div>
-    ${voters.length?`<div class="v-pills"><span class="note" style="margin:0">โหวตแล้ว (${voters.length} คน):</span>${voters.map(v=>`<button type="button" class="v-pill ${v===cleanName?'active':''}" data-pickvoter="${esc(v)}">${esc(v)} ✓</button>`).join('')}</div>`:''}
+    ${voters.length?`<div class="v-pills"><span class="note" style="margin:0">โหวตแล้ว (${voters.length} คน):</span>${voters.map(v=>isHost?`<button type="button" class="v-pill ${v===cleanName?'active':''}" data-pickvoter="${esc(v)}">${esc(v)} ✓</button>`:`<span class="v-pill ${v===cleanName?'active':''}" style="cursor:default">${esc(v)} ✓</span>`).join('')}</div>`:''}
   </div>
   <div class="board">${board}</div>
   <div id="info" class="info"></div>
@@ -1533,6 +1533,7 @@ document.addEventListener('click',async e=>{
 
   const pv=t.closest('[data-pickvoter]');
   if(pv){
+    if(!requireHost()) return;
     voterName=pv.dataset.pickvoter;
     localStorage.setItem('tv_me',voterName);
     syncPlaceFromVoter(voterName);
