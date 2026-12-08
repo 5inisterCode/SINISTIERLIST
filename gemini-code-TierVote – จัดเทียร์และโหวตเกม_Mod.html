@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TierVote – จัดเทียร์และโหวตเกม/Mod</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;700&display=swap">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f3f3f1;--panel:#fff;--line:#d9d9d4;--text:#1b1b1b;--muted:#6b6b66;--accent:#e8383d;--row:#e9e9e4;--tile-txt:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151515;--panel:#202020;--line:#383838;--text:#f1f1ee;--muted:#9a9a94;--accent:#ff5a5f;--row:#2a2a2a}}
+:root[data-theme="dark"]{--bg:#151515;--panel:#202020;--line:#383838;--text:#f1f1ee;--muted:#9a9a94;--accent:#ff5a5f;--row:#2a2a2a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 15px/1.5 Prompt,"Noto Sans Thai",system-ui,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.5px;flex:1}
+h1 b{background:var(--accent);color:#fff;padding:0 8px;border-radius:6px;margin-right:6px}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--panel);padding:7px 14px;border-radius:8px}
+button:hover{border-color:var(--muted)}
+button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+button.sm{padding:4px 10px;font-size:13px}
+button.danger{border-color:var(--accent);color:var(--accent)}
+button.danger:hover,button.danger-solid{background:var(--accent);border-color:var(--accent);color:#fff}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tabs,.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button,.chips button{border-radius:999px}
+.on{background:var(--text)!important;color:var(--bg)!important;border-color:var(--text)!important}
+.board{border:2px solid var(--line);border-radius:10px;overflow:hidden;background:var(--line)}
+.tier{display:flex;min-height:92px;border-bottom:2px solid var(--line)}
+.tier:last-child{border-bottom:0}
+.label{width:84px;flex:none;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:700;color:#1b1b1b;text-align:center;padding:4px}
+.drop{flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:3px;padding:3px;background:var(--row);min-height:90px}
+.drop.over{outline:2px dashed var(--accent);outline-offset:-4px}
+.pool{margin-top:8px;border:2px solid var(--line);border-radius:10px;background:var(--row);min-height:96px;padding:3px}
+.pool-h{margin:18px 0 6px;font-weight:500;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pool-h span{color:var(--muted);font-size:13px;font-weight:400}
+.tile{position:relative;width:84px;height:84px;border-radius:4px;overflow:hidden;cursor:grab;user-select:none;display:flex;align-items:center;justify-content:center;text-align:center;font-size:12px;line-height:1.2;font-weight:500;padding:4px;color:var(--tile-txt);word-break:break-word}
+.res-board .tile{cursor:pointer}
+.res-board .tile:hover{outline:2px solid var(--text);outline-offset:-2px}
+.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tile .cap{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.65);font-size:10px;padding:1px 2px;color:#fff}
+.tile.sel{outline:3px solid var(--accent);outline-offset:-3px}
+.tile .sc{position:absolute;bottom:2px;right:2px;z-index:2;background:rgba(0,0,0,.75);color:#fff;border-radius:4px;font-size:10px;padding:0 4px}
+.tile .vc{position:absolute;bottom:2px;left:2px;z-index:2;background:rgba(0,0,0,.6);color:#ddd;border-radius:4px;font-size:9px;padding:0 4px}
+.tile .lk{position:absolute;top:2px;left:2px;z-index:2;background:rgba(0,0,0,.7);color:#fff;border-radius:4px;font-size:11px;padding:0 5px;text-decoration:none}
+.tile .ver{position:absolute;top:2px;right:2px;z-index:2;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:var(--accent);color:#fff;border-radius:4px;font-size:10px;padding:0 4px}
+.vb{background:var(--accent);color:#fff;border-radius:4px;font-size:12px;padding:0 6px}
+.info{margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}.info:empty{display:none}.info div{flex-basis:100%;color:var(--muted)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:20;padding:12px}.modal[hidden]{display:none}
+.card label{display:block;font-size:13px;color:var(--muted);margin-top:8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:14px}
+.card h2{margin:0 0 8px;font-size:16px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=text],textarea,select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:0}
+input[type=text]{flex:1;min-width:150px}
+textarea{width:100%;min-height:80px;margin:8px 0}
+.note{color:var(--muted);font-size:13px;margin:6px 0 0}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
+.toast.show{opacity:1}
+
+/* Group Voting Additions */
+.voter-box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:8px}
+.v-pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.v-pill{display:inline-flex;align-items:center;gap:5px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;cursor:pointer}
+.v-pill.active{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel));font-weight:500}
+.v-pill .del-v{border:0;background:none;padding:0 2px;color:var(--muted);font-size:14px;line-height:1}
+.v-pill .del-v:hover{color:var(--accent)}
+.t-badge{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:22px;padding:0 6px;border-radius:5px;font-weight:700;font-size:12px;color:#1b1b1b}
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.grid-2 .card{margin-top:0}
+.list-item{padding:10px 0;border-bottom:1px solid var(--line)}
+.list-item:last-child{border-bottom:0;padding-bottom:0}
+.list-item:first-child{padding-top:0}
+.debate-row{cursor:pointer;border-radius:6px;padding:8px;margin:0 -8px}
+.debate-row:hover{background:var(--bg)}
+.bar-bg{height:8px;background:var(--row);border-radius:999px;overflow:hidden;margin:6px 0}
+.bar-fill{height:100%;background:var(--accent);border-radius:999px;transition:width .25s}
+.bk-row{display:flex;align-items:flex-start;gap:10px;padding:7px 0;border-bottom:1px solid var(--line)}
+.bk-row:last-child{border-bottom:0}
+.bk-names{display:flex;flex-wrap:wrap;gap:5px;flex:1}
+.name-tag{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 8px;font-size:13px}
+.name-tag.me{border-color:var(--accent);font-weight:500}
+@media (max-width:720px){.grid-2{grid-template-columns:1fr}}
+@media (max-width:560px){.label{width:56px;font-size:22px}.tile{width:68px;height:68px}.tier{min-height:76px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1><b>Tier</b>Vote</h1>
+  <button id="theme" aria-label="สลับโหมดมืด/สว่าง">🌓</button>
+</header>
+<div class="tabs" role="tablist">
+  <button id="t-vote">จัดเทียร์ของฉัน</button>
+  <button id="t-res">ผลโหวตรวม</button>
+</div>
+<div class="chips" id="chips"></div>
+<main id="main"></main>
+</div>
+<div class="toast" id="toast"></div>
+
+<!-- Modal แก้ไขรายละเอียด / ลบไอเทมรายตัว -->
+<div class="modal" id="modal" hidden><div class="card" style="margin:0;width:min(420px,92vw)"><h2 id="mh"></h2>
+<label for="ev">เวอร์ชันของ Mod (เช่น 1.20.1 หรือ v2.3)</label><input type="text" id="ev" maxlength="24" style="width:100%">
+<label for="ed">คำอธิบายสั้นๆ (เช่น Mod เก่า ไม่อัปเดตแล้ว, มีอัปเดตใหญ่ 2.0)</label><textarea id="ed" maxlength="200"></textarea>
+<div class="row" style="justify-content:space-between">
+  <div class="row">
+    <button class="pri" data-act="saveedit">บันทึก</button>
+    <button data-act="closeedit">ยกเลิก</button>
+  </div>
+  <button type="button" class="danger" id="btn-delone" data-act="delone">ลบไอเทมนี้</button>
+</div></div></div>
+
+<!-- Modal ดูรายละเอียดผลโหวตราย Mod -->
+<div class="modal" id="dmodal" hidden><div class="card" style="margin:0;width:min(480px,94vw);max-height:86vh;overflow:auto" id="dbody"></div></div>
+
+<!-- Modal นำเข้าโค้ดโหวตเพื่อน -->
+<div class="modal" id="imodal" hidden><div class="card" style="margin:0;width:min(480px,94vw)">
+<h2>นำเข้าบัตรโหวตจากเพื่อน</h2>
+<p class="note" style="margin-top:0">วางโค้ดที่เพื่อนกด "คัดลอกโค้ดบัตร" ส่งมาให้ (วางซ้อนกันหลายบรรทัดเพื่อนำเข้าหลายคนพร้อมกันได้ ระบบจะอัปเดตทับตามชื่อคนอัตโนมัติ)</p>
+<textarea id="imp-txt" placeholder="วางโค้ดโหวตที่นี่..." style="min-height:110px"></textarea>
+<div class="row"><button class="pri" data-act="doimport">นำเข้าบัตรโหวต</button><button data-act="closeimp">ยกเลิก</button></div>
+</div></div>
+
+<script>
+const TIERS=[
+  {k:'S',c:'#ff7f7f',v:5},
+  {k:'A',c:'#ffbf7f',v:4},
+  {k:'B',c:'#ffdf7f',v:3},
+  {k:'C',c:'#bfff7f',v:2},
+  {k:'D',c:'#7fbfff',v:1},
+  {k:'F',c:'#c7a2ff',v:0}
+];
+const TIER_MAP=Object.fromEntries(TIERS.map(t=>[t.k,t]));
+const VAL_TO_TIER=Object.fromEntries(TIERS.map(t=>[t.v,t]));
+
+const store={
+  get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('พื้นที่เก็บข้อมูลเต็ม บันทึกไม่ได้')}}
+};
+
+let lists=store.get('tv_lists',null);
+if(!lists||!Object.keys(lists).length){
+  lists={mc:{name:'Mod Minecraft',items:[{n:'Linggango',s:null,url:'https://www.curseforge.com/minecraft/modpacks/linggango'}]}};
+}
+let cur=Object.keys(lists)[0];
+let view='vote';
+let sel=null;
+let place={};
+let pendingImg=null;
+let voterName=localStorage.getItem('tv_me')||'';
+let compareBase='';
+let confirmAct=null;
+let confirmTimer=null;
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
+
+function askConfirm(key,onConfirmed){
+  if(confirmAct===key){
+    clearTimeout(confirmTimer);
+    confirmAct=null;
+    onConfirmed();
+  }else{
+    confirmAct=key;
+    render();
+    clearTimeout(confirmTimer);
+    confirmTimer=setTimeout(()=>{
+      if(confirmAct===key){
+        confirmAct=null;
+        render();
+      }
+    },4000);
+  }
+}
+
+function deleteItems(namesToRemove){
+  const removeSet=new Set(namesToRemove);
+  lists[cur].items=lists[cur].items.filter(i=>!removeSet.has(i.n));
+  store.set('tv_lists',lists);
+  namesToRemove.forEach(n=>delete place[n]);
+
+  const bs=getBallots();
+  let changed=false;
+  Object.keys(bs).forEach(v=>{
+    namesToRemove.forEach(n=>{
+      if(bs[v][n]!==undefined){
+        delete bs[v][n];
+        changed=true;
+      }
+    });
+  });
+  if(changed) saveBallots(bs);
+
+  if(sel && removeSet.has(sel)) sel=null;
+  render();
+  toast(`ลบไอเทมออกจากลิสต์แล้ว ${namesToRemove.length} รายการ`);
+}
+
+function getBallots(listId=cur){
+  const key='tv_ballots_'+listId;
+  let b=store.get(key,null);
+  if(!b){
+    const legacy=store.get('tv_votes_'+listId,[]);
+    b={};
+    if(Array.isArray(legacy)&&legacy.length){
+      legacy.forEach((voteObj,idx)=>{b['ผู้โหวต '+(idx+1)]=voteObj});
+      store.set(key,b);
+    }
+  }
+  return b||{};
+}
+
+function saveBallots(b,listId=cur){
+  store.set('tv_ballots_'+listId,b);
+}
+
+function syncPlaceFromVoter(name){
+  const b=getBallots();
+  if(name && b[name]){
+    place={};
+    Object.entries(b[name]).forEach(([itemN,val])=>{
+      if(VAL_TO_TIER[val]) place[itemN]=VAL_TO_TIER[val].k;
+    });
+  }
+}
+syncPlaceFromVoter(voterName.trim());
+
+function toImg(f,cb){
+  const r=new FileReader();
+  r.onload=()=>{
+    const im=new Image();
+    im.onload=()=>{
+      const c=document.createElement('canvas');
+      c.width=c.height=160;
+      const x=c.getContext('2d'),s=Math.min(im.width,im.height);
+      x.drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,160,160);
+      cb(c.toDataURL('image/jpeg',.8));
+    };
+    im.onerror=()=>toast('อ่านรูปไม่ได้');
+    im.src=r.result;
+  };
+  r.readAsDataURL(f);
+}
+
+function toast(m){
+  const t=$('#toast');
+  t.textContent=m;
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),2000);
+}
+
+function tierBadge(k){
+  const t=TIER_MAP[k];
+  return t?`<span class="t-badge" style="background:${t.c}">${t.k}</span>`:'';
+}
+
+function tile(it,extra=''){
+  const h=hash(it.n)%360;
+  const bg=it.img?'':`style="background:hsl(${h} 38% 34%)"`;
+  return `<div class="tile" draggable="${view==='vote'}" data-id="${esc(it.n)}" ${bg} title="${esc(it.n+(it.v?' ['+it.v+']':'')+(it.d?'\n'+it.d:''))}">${it.img?`<img src="${it.img}" alt=""><span class="cap">${esc(it.n)}</span>`:esc(it.n)}${extra}${it.v?`<span class="ver">${esc(it.v)}</span>`:''}${it.url?`<a class="lk" href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" title="เปิดบน CurseForge">↗</a>`:''}</div>`;
+}
+
+function render(){
+  $('#t-vote').className=view==='vote'?'on':'';
+  $('#t-res').className=view==='res'?'on':'';
+  $('#chips').innerHTML=Object.keys(lists).map(k=>{
+    const cnt=Object.keys(getBallots(k)).length;
+    return `<button data-list="${k}" class="${k===cur?'on':''}">${esc(lists[k].name)}${cnt?` (${cnt})`:''}</button>`;
+  }).join('')+'<button data-act="newlist">+ สร้างลิสต์ใหม่</button>';
+  $('#main').innerHTML=view==='vote'?voteView():resView();
+}
+
+function voteView(){
+  const items=lists[cur].items;
+  const bs=getBallots();
+  const voters=Object.keys(bs);
+  const cleanName=voterName.trim();
+  const alreadyVoted=cleanName && Boolean(bs[cleanName]);
+
+  const board=TIERS.map(t=>`<div class="tier"><div class="label" style="background:${t.c}">${t.k}</div><div class="drop" data-tier="${t.k}">${items.filter(i=>place[i.n]===t.k).map(i=>tile(i)).join('')}</div></div>`).join('');
+  const unplaced=items.filter(i=>!place[i.n]);
+  const pool=unplaced.map(i=>tile(i)).join('');
+  const isConfirmingUnplaced=confirmAct==='delunplaced';
+
+  return `
+  <div class="voter-box">
+    <div class="row">
+      <label for="vname" style="font-weight:500;white-space:nowrap">ผู้โหวต:</label>
+      <input type="text" id="vname" value="${esc(voterName)}" placeholder="ใส่ชื่อเล่นของคุณ (เช่น บีม, นัท)" maxlength="24">
+      ${alreadyVoted?'<span class="vb">ส่งแล้ว (ส่งซ้ำเพื่อแก้ไขทับของเดิม)</span>':'<span class="note" style="margin:0">1 คน 1 บัตร</span>'}
+    </div>
+    ${voters.length?`<div class="v-pills"><span class="note" style="margin:0">โหวตแล้ว (${voters.length} คน):</span>${voters.map(v=>`<button type="button" class="v-pill ${v===cleanName?'active':''}" data-pickvoter="${esc(v)}">${esc(v)} ✓</button>`).join('')}</div>`:''}
+  </div>
+  <div class="board">${board}</div>
+  <div id="info" class="info"></div>
+  <div class="pool-h">
+    <div><b>ไอเทมที่ยังไม่จัด (${unplaced.length})</b> <span style="margin-left:6px">ลากไปวาง หรือแตะไอเทมแล้วแตะแถวที่ต้องการ • คลิกขวาเพื่อแก้/ลบ</span></div>
+    ${unplaced.length?`<button type="button" class="sm ${isConfirmingUnplaced?'danger-solid':'danger'}" data-act="delunplaced">${isConfirmingUnplaced?`ยืนยันลบ ${unplaced.length} รายการออกจากลิสต์?`:`ลบที่ยังไม่จัดทั้งหมด (${unplaced.length})`}</button>`:''}
+  </div>
+  <div class="pool drop" data-tier="">${pool}</div>
+  <div class="row" style="margin-top:14px">
+    <button class="pri" data-act="submit">${alreadyVoted?'อัปเดตบัตรโหวตของฉัน':'ส่งโหวต'}</button>
+    <button data-act="reset">ล้างกระดาน</button>
+    ${alreadyVoted?`<button data-act="copyballot">คัดลอกโค้ดบัตรของฉัน</button>`:''}
+    <button data-act="openimp">นำเข้าโค้ดเพื่อน</button>
+  </div>
+  <div class="card"><h2>เพิ่มไอเทมในลิสต์ "${esc(lists[cur].name)}"</h2>
+    <div class="row"><input type="text" id="newurl" placeholder="วางลิงก์ CurseForge (mc-mods หรือ modpacks)" style="flex-basis:100%"><input type="text" id="newname" placeholder="ชื่อ (เว้นว่างได้ จะดึงจากลิงก์)"><input type="file" id="newimg" accept="image/*"><button class="pri" data-act="additem">เพิ่ม</button></div>
+    <p class="note">ใส่รูปได้ 2 วิธี: เลือกไฟล์ หรือคัดลอกรูปจากหน้า CurseForge (คลิกขวา › Copy image) แล้วกด Ctrl+V บนหน้านี้</p>
+  </div>`;
+}
+
+function calcStats(){
+  const bs=getBallots();
+  const voters=Object.keys(bs);
+  return lists[cur].items.map(i=>{
+    const votes=[];
+    voters.forEach(v=>{
+      const val=bs[v][i.n];
+      if(val!==undefined && VAL_TO_TIER[val]){
+        votes.push({voter:v,val,tier:VAL_TO_TIER[val].k});
+      }
+    });
+    const N=votes.length;
+    const avg=N?votes.reduce((s,x)=>s+x.val,0)/N:null;
+    const min=N?Math.min(...votes.map(x=>x.val)):null;
+    const max=N?Math.max(...votes.map(x=>x.val)):null;
+    const spread=N>=2?max-min:0;
+    const sd=N>=2?Math.sqrt(votes.reduce((s,x)=>s+Math.pow(x.val-avg,2),0)/N):0;
+    return {i,N,avg,votes,min,max,spread,sd};
+  });
+}
+
+function calcComparisons(base){
+  const bs=getBallots();
+  const voters=Object.keys(bs);
+  if(!base||!bs[base]) return [];
+  const myMap=bs[base];
+  const res=[];
+  voters.forEach(other=>{
+    if(other===base) return;
+    const otherMap=bs[other];
+    const shared=Object.keys(myMap).filter(k=>otherMap[k]!==undefined);
+    if(!shared.length){
+      res.push({name:other,pct:null,exact:0,sharedCount:0});
+      return;
+    }
+    let simSum=0,exact=0,best=null,worst=null;
+    shared.forEach(k=>{
+      const a=myMap[k],b=otherMap[k];
+      const diff=Math.abs(a-b);
+      simSum+=(1-diff/5);
+      if(diff===0){
+        exact++;
+        if(!best||a>best.a) best={n:k,tA:VAL_TO_TIER[a].k,tB:VAL_TO_TIER[b].k,a};
+      }
+      if(diff>=2 && (!worst||diff>worst.diff)){
+        worst={n:k,tA:VAL_TO_TIER[a].k,tB:VAL_TO_TIER[b].k,diff};
+      }
+    });
+    res.push({
+      name:other,
+      pct:Math.round((simSum/shared.length)*100),
+      exact,
+      sharedCount:shared.length,
+      best,
+      worst
+    });
+  });
+  return res.sort((a,b)=>(b.pct??-1)-(a.pct??-1)||b.exact-a.exact||b.sharedCount-a.sharedCount);
+}
+
+function resView(){
+  const bs=getBallots();
+  const voters=Object.keys(bs);
+  const st=calcStats();
+  const tierOf=a=>a>=4.5?'S':a>=3.5?'A':a>=2.5?'B':a>=1.5?'C':a>=0.5?'D':'F';
+
+  const rosterHtml=`
+  <div class="voter-box">
+    <div class="row" style="justify-content:space-between">
+      <div><b>โหวตแล้วทั้งหมด ${voters.length} คน</b> <span class="note" style="margin-left:4px">(กดที่การ์ด Mod ด้านล่างเพื่อดูว่าใครให้เทียร์อะไร)</span></div>
+      <div class="row">
+        ${voters.length?`<button class="sm" data-act="copyall">คัดลอกโค้ดโหวตทั้งกลุ่ม</button>`:''}
+        <button class="sm" data-act="openimp">นำเข้าโค้ดเพื่อน</button>
+      </div>
+    </div>
+    ${voters.length
+      ? `<div class="v-pills">${voters.map(v=>`<span class="v-pill ${v===voterName.trim()?'active':''}">${esc(v)} <button type="button" class="del-v" data-delvoter="${esc(v)}" title="ลบบัตรของ ${esc(v)}">×</button></span>`).join('')}</div>`
+      : `<p class="note" style="margin:0">ยังไม่มีใครส่งโหวตในลิสต์นี้ กลับไปที่แท็บ "จัดเทียร์ของฉัน" เพื่อเริ่มโหวตคนแรกเลย</p>`}
+  </div>`;
+
+  const board=TIERS.map(t=>{
+    const g=st.filter(x=>x.avg!==null&&tierOf(x.avg)===t.k).sort((a,b)=>b.avg-a.avg||b.N-a.N);
+    return `<div class="tier"><div class="label" style="background:${t.c}">${t.k}</div><div class="drop">${g.map(x=>tile(x.i,`<span class="vc">${x.N}คน</span><span class="sc">${x.avg.toFixed(1)}</span>`)).join('')}</div></div>`;
+  }).join('');
+  const none=st.filter(x=>x.avg===null);
+  const isConfirmingUnvoted=confirmAct==='delunvoted';
+
+  const debates=st
+    .filter(x=>x.N>=2 && x.spread>=1)
+    .sort((a,b)=>b.spread-a.spread || b.sd-a.sd || b.N-a.N)
+    .slice(0,5);
+
+  const debateHtml=voters.length<2
+    ? `<p class="note">ต้องมีเพื่อนโหวตอย่างน้อย 2 คนขึ้นไป เพื่อหา Mod ที่ความเห็นขัดแย้งกัน</p>`
+    : !debates.length
+      ? `<p class="note">กลุ่มนี้ใจตรงกันมาก! ยังไม่มี Mod ที่เห็นต่างกันเลย</p>`
+      : debates.map((x,idx)=>{
+          const topTier=VAL_TO_TIER[x.max].k;
+          const lowTier=VAL_TO_TIER[x.min].k;
+          const highVoters=x.votes.filter(v=>v.val===x.max).map(v=>v.voter);
+          const lowVoters=x.votes.filter(v=>v.val===x.min).map(v=>v.voter);
+          return `<div class="list-item debate-row" data-inspect="${esc(x.i.n)}">
+            <div class="row" style="justify-content:space-between;margin-bottom:4px">
+              <b>#${idx+1} ${esc(x.i.n)}</b>
+              <span class="vb">ห่าง ${x.spread} ขั้น (${topTier} vs ${lowTier})</span>
+            </div>
+            <div style="font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+              <span>${tierBadge(topTier)} ${esc(highVoters.join(', '))}</span>
+              <span style="color:var(--muted)">สวนทางกับ</span>
+              <span>${tierBadge(lowTier)} ${esc(lowVoters.join(', '))}</span>
+            </div>
+          </div>`;
+        }).join('');
+
+  if(!compareBase || !bs[compareBase]){
+    compareBase=bs[voterName.trim()] ? voterName.trim() : (voters[0]||'');
+  }
+  const comps=calcComparisons(compareBase);
+  const compHtml=voters.length<2
+    ? `<p class="note">รอเพื่อนส่งโหวตอย่างน้อย 2 คน เพื่อเทียบความใจตรงกัน</p>`
+    : `<div class="row" style="margin-bottom:10px">
+        <span style="font-size:13px;color:var(--muted)">เทียบจากมุมมองของ:</span>
+        <select id="cmp-sel" style="padding:4px 8px;font-size:13px">
+          ${voters.map(v=>`<option value="${esc(v)}" ${v===compareBase?'selected':''}>${esc(v)}</option>`).join('')}
+        </select>
+      </div>
+      ${comps.map((c,idx)=>{
+        if(c.pct===null) return `<div class="list-item"><b>${esc(c.name)}</b> <span class="note">ยังไม่ได้โหวต Mod เดียวกันเลย</span></div>`;
+        return `<div class="list-item">
+          <div class="row" style="justify-content:space-between">
+            <b>${idx===0&&c.pct>=50?'👑 ':''}${esc(c.name)}</b>
+            <b style="color:var(--accent)">ตรงกัน ${c.pct}%</b>
+          </div>
+          <div class="bar-bg"><div class="bar-fill" style="width:${c.pct}%"></div></div>
+          <div style="font-size:12px;color:var(--muted)">
+            ตรงกันเป๊ะ ${c.exact}/${c.sharedCount} Mod
+            ${c.best?` • ใจตรงกัน: <b>${esc(c.best.n)}</b> (${c.best.tA})`:''}
+            ${c.worst?` • เห็นต่าง: <b>${esc(c.worst.n)}</b> (${c.worst.tA} vs ${c.worst.tB})`:''}
+          </div>
+        </div>`;
+      }).join('')}`;
+
+  return `
+  ${rosterHtml}
+  <div class="board res-board">${board}</div>
+  ${none.length?`
+    <div class="pool-h">
+      <div><b>ยังไม่มีโหวต (${none.length})</b> <span style="margin-left:6px">กดที่การ์ดเพื่อดูรายละเอียด</span></div>
+      <button type="button" class="sm ${isConfirmingUnvoted?'danger-solid':'danger'}" data-act="delunvoted">${isConfirmingUnvoted?`ยืนยันลบ ${none.length} รายการที่ไม่มีโหวต?`:`ลบไอเทมที่ไม่มีโหวต (${none.length})`}</button>
+    </div>
+    <div class="pool res-board">${none.map(x=>tile(x.i)).join('')}</div>
+  `:''}
+  <div class="grid-2">
+    <div class="card">
+      <h2>🔥 ผลที่ถกเถียงกันมากสุด</h2>
+      ${debateHtml}
+    </div>
+    <div class="card">
+      <h2>🤝 เปรียบเทียบกับเพื่อน</h2>
+      ${compHtml}
+    </div>
+  </div>
+  <p class="note">เทียร์รวมคำนวณจากค่าเฉลี่ยของทุกคนที่โหวต Mod นั้น (S=5, A=4, B=3, C=2, D=1, F=0)</p>`;
+}
+
+function openModDetail(id){
+  const st=calcStats().find(x=>x.i.n===id);
+  if(!st) return;
+  const it=st.i;
+  const allVoters=Object.keys(getBallots());
+  const votedSet=new Set(st.votes.map(v=>v.voter));
+  const notVoted=allVoters.filter(v=>!votedSet.has(v));
+  const meClean=voterName.trim();
+
+  const grouped=TIERS.map(t=>{
+    const people=st.votes.filter(v=>v.tier===t.k).map(v=>v.voter);
+    if(!people.length) return '';
+    return `<div class="bk-row">
+      ${tierBadge(t.k)}
+      <div class="bk-names">${people.map(p=>`<span class="name-tag ${p===meClean?'me':''}">${esc(p)}${p===meClean?' (ฉัน)':''}</span>`).join('')}</div>
+    </div>`;
+  }).join('');
+
+  $('#dbody').innerHTML=`
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div>
+        <h2 style="margin:0">${esc(it.n)} ${it.v?`<span class="vb">${esc(it.v)}</span>`:''}</h2>
+        <div class="note" style="margin-top:2px">
+          ${st.avg!==null
+            ? `คะแนนเฉลี่ย <b>${st.avg.toFixed(2)}</b> / 5.0 (โหวตแล้ว ${st.N}/${allVoters.length} คน)`
+            : `ยังไม่มีใครโหวตไอเทมนี้`}
+        </div>
+      </div>
+      <button class="sm" data-act="closedetail">ปิด</button>
+    </div>
+    ${it.d?`<p style="margin:8px 0;font-size:14px">${esc(it.d)}</p>`:''}
+    ${it.url?`<p style="margin:6px 0"><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-size:13px">เปิดหน้า CurseForge ↗</a></p>`:''}
+    <div style="margin-top:12px">
+      ${grouped || '<p class="note">ยังไม่มีข้อมูลการให้คะแนนรายบุคคล</p>'}
+      ${notVoted.length?`<div class="bk-row"><span class="note" style="margin:0;min-width:54px">ยังไม่โหวต</span><div class="bk-names">${notVoted.map(p=>`<span class="name-tag" style="opacity:.65">${esc(p)}</span>`).join('')}</div></div>`:''}
+    </div>
+  `;
+  $('#dmodal').hidden=false;
+}
+
+let editId=null;
+function showInfo(){
+  const el=$('#info');
+  if(!el) return;
+  const it=sel&&lists[cur].items.find(i=>i.n===sel);
+  el.innerHTML=it?`<b>${esc(it.n)}</b>${it.v?`<span class="vb">${esc(it.v)}</span>`:''}<button class="sm" data-act="edit" data-id="${esc(it.n)}">แก้ไขรายละเอียด / ลบ</button>${it.d?`<div>${esc(it.d)}</div>`:''}`:'';
+}
+function openEdit(id){
+  const it=lists[cur].items.find(i=>i.n===id);
+  if(!it) return;
+  editId=id;
+  $('#mh').textContent=it.n;
+  $('#ev').value=it.v||'';
+  $('#ed').value=it.d||'';
+  const delBtn=$('#btn-delone');
+  if(delBtn){
+    delBtn.dataset.confirmed='';
+    delBtn.className='danger';
+    delBtn.textContent='ลบไอเทมนี้';
+  }
+  $('#modal').hidden=false;
+  $('#ev').focus();
+}
+
+function encodePayload(obj){
+  return 'TV1:'+btoa(unescape(encodeURIComponent(JSON.stringify(obj))));
+}
+function decodePayload(str){
+  const clean=str.trim().replace(/^TV1:/,'');
+  return JSON.parse(decodeURIComponent(escape(atob(clean))));
+}
+function copyText(txt,msg){
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(()=>toast(msg)).catch(()=>fallbackCopy(txt,msg));
+  }else fallbackCopy(txt,msg);
+}
+function fallbackCopy(txt,msg){
+  const ta=document.createElement('textarea');
+  ta.value=txt;document.body.appendChild(ta);ta.select();
+  try{document.execCommand('copy');toast(msg)}catch(e){toast('คัดลอกไม่สำเร็จ')}
+  ta.remove();
+}
+
+document.addEventListener('contextmenu',e=>{
+  if(e.target.closest('a.lk')) return;
+  const t=e.target.closest('.tile');
+  if(!t) return;
+  e.preventDefault();
+  openEdit(t.dataset.id);
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    $('#modal').hidden=true;
+    $('#dmodal').hidden=true;
+    $('#imodal').hidden=true;
+  }
+});
+document.addEventListener('input',e=>{
+  if(e.target.id==='vname'){
+    voterName=e.target.value;
+    localStorage.setItem('tv_me',voterName);
+  }
+});
+document.addEventListener('change',e=>{
+  if(e.target.id==='cmp-sel'){
+    compareBase=e.target.value;
+    render();
+  }
+});
+
+function move(id,tier){
+  if(!id) return;
+  if(tier) place[id]=tier;
+  else delete place[id];
+  sel=null;
+  confirmAct=null;
+  render();
+}
+
+document.addEventListener('dragstart',e=>{
+  const t=e.target.closest&&e.target.closest('.tile');
+  if(t&&view==='vote') e.dataTransfer.setData('text/plain',t.dataset.id);
+});
+document.addEventListener('dragover',e=>{
+  const d=e.target.closest&&e.target.closest('.drop');
+  if(d&&view==='vote'){e.preventDefault();d.classList.add('over')}
+});
+document.addEventListener('dragleave',e=>{
+  const d=e.target.closest&&e.target.closest('.drop');
+  if(d) d.classList.remove('over');
+});
+document.addEventListener('drop',e=>{
+  const d=e.target.closest&&e.target.closest('.drop');
+  if(d&&view==='vote'){e.preventDefault();move(e.dataTransfer.getData('text/plain'),d.dataset.tier)}
+});
+
+document.addEventListener('click',e=>{
+  const t=e.target;
+  if(t.id==='modal'){$('#modal').hidden=true;return}
+  if(t.id==='dmodal'){$('#dmodal').hidden=true;return}
+  if(t.id==='imodal'){$('#imodal').hidden=true;return}
+  if(t.id==='t-vote'){view='vote';confirmAct=null;render();return}
+  if(t.id==='t-res'){view='res';confirmAct=null;render();return}
+  if(t.id==='theme'){
+    const r=document.documentElement,d=getComputedStyle(r).getPropertyValue('--bg').trim()==='#151515';
+    r.dataset.theme=d?'light':'dark';
+    return;
+  }
+
+  const pv=t.closest('[data-pickvoter]');
+  if(pv){
+    voterName=pv.dataset.pickvoter;
+    localStorage.setItem('tv_me',voterName);
+    syncPlaceFromVoter(voterName);
+    sel=null;
+    confirmAct=null;
+    render();
+    toast('โหลดบัตรโหวตของ '+voterName+' แล้ว');
+    return;
+  }
+
+  const dv=t.closest('[data-delvoter]');
+  if(dv){
+    const targetV=dv.dataset.delvoter;
+    const bs=getBallots();
+    delete bs[targetV];
+    saveBallots(bs);
+    if(compareBase===targetV) compareBase='';
+    render();
+    toast('ลบบัตรของ '+targetV+' แล้ว');
+    return;
+  }
+
+  const insp=t.closest('[data-inspect]');
+  if(insp){
+    openModDetail(insp.dataset.inspect);
+    return;
+  }
+
+  const l=t.closest('[data-list]');
+  if(l){
+    cur=l.dataset.list;
+    place={};
+    sel=null;
+    compareBase='';
+    confirmAct=null;
+    syncPlaceFromVoter(voterName.trim());
+    render();
+    return;
+  }
+
+  if(t.closest('a.lk')) return;
+  const tl=t.closest('.tile');
+  if(tl){
+    if(view==='vote'){
+      sel=sel===tl.dataset.id?null:tl.dataset.id;
+      document.querySelectorAll('.tile').forEach(x=>x.classList.toggle('sel',x.dataset.id===sel));
+      showInfo();
+    }else if(view==='res'){
+      openModDetail(tl.dataset.id);
+    }
+    return;
+  }
+
+  const d=t.closest('.drop');
+  if(d&&view==='vote'&&sel){move(sel,d.dataset.tier);return}
+
+  const a=t.dataset.act;
+  if(!a) return;
+
+  if(a==='reset'){place={};confirmAct=null;render()}
+
+  if(a==='delunplaced'){
+    const targets=lists[cur].items.filter(i=>!place[i.n]).map(i=>i.n);
+    if(!targets.length) return;
+    askConfirm('delunplaced',()=>deleteItems(targets));
+  }
+
+  if(a==='delunvoted'){
+    const targets=calcStats().filter(x=>x.avg===null).map(x=>x.i.n);
+    if(!targets.length) return;
+    askConfirm('delunvoted',()=>deleteItems(targets));
+  }
+
+  if(a==='delone'){
+    if(t.dataset.confirmed!=='1'){
+      t.dataset.confirmed='1';
+      t.className='danger-solid';
+      t.textContent='กดอีกครั้งเพื่อยืนยันลบ';
+      setTimeout(()=>{
+        if(t && t.isConnected){
+          t.dataset.confirmed='';
+          t.className='danger';
+          t.textContent='ลบไอเทมนี้';
+        }
+      },4000);
+      return;
+    }
+    const target=editId;
+    $('#modal').hidden=true;
+    if(target) deleteItems([target]);
+  }
+
+  if(a==='submit'){
+    const name=voterName.trim();
+    if(!name){
+      toast('กรุณาใส่ชื่อของคุณก่อนส่งโหวต');
+      const inp=$('#vname');if(inp) inp.focus();
+      return;
+    }
+    const b={};
+    lists[cur].items.forEach(i=>{
+      const k=place[i.n];
+      if(k) b[i.n]=TIER_MAP[k].v;
+    });
+    if(!Object.keys(b).length){toast('จัดอย่างน้อย 1 ไอเทมก่อนส่งโหวต');return}
+    const bs=getBallots();
+    const isUpdate=Boolean(bs[name]);
+    bs[name]=b;
+    saveBallots(bs);
+    compareBase=name;
+    confirmAct=null;
+    view='res';
+    render();
+    toast(isUpdate?`อัปเดตบัตรโหวตของ ${name} แล้ว`:`บันทึกโหวตของ ${name} แล้ว`);
+  }
+
+  if(a==='copyballot'){
+    const name=voterName.trim();
+    const bs=getBallots();
+    if(!name||!bs[name]){toast('ไม่พบบัตรโหวตของชื่อนี้');return}
+    const code=encodePayload({
+      listId:cur,
+      listName:lists[cur].name,
+      items:lists[cur].items.map(i=>({n:i.n,v:i.v||null,d:i.d||null,url:i.url||null})),
+      ballots:{[name]:bs[name]}
+    });
+    copyText(code,`คัดลอกโค้ดบัตรของ ${name} แล้ว ส่งให้เพื่อนได้เลย!`);
+  }
+
+  if(a==='copyall'){
+    const bs=getBallots();
+    const code=encodePayload({
+      listId:cur,
+      listName:lists[cur].name,
+      items:lists[cur].items.map(i=>({n:i.n,v:i.v||null,d:i.d||null,url:i.url||null})),
+      ballots:bs
+    });
+    copyText(code,`คัดลอกโค้ดผลโหวตทั้งกลุ่ม (${Object.keys(bs).length} คน) แล้ว`);
+  }
+
+  if(a==='openimp'){
+    $('#imp-txt').value='';
+    $('#imodal').hidden=false;
+    $('#imp-txt').focus();
+  }
+  if(a==='closeimp'){$('#imodal').hidden=true}
+
+  if(a==='doimport'){
+    const lines=$('#imp-txt').value.split(/\s+/).map(s=>s.trim()).filter(Boolean);
+    if(!lines.length){toast('กรุณาวางโค้ดโหวตก่อน');return}
+    let mergedVoters=0;
+    try{
+      lines.forEach(line=>{
+        const data=decodePayload(line);
+        if(!data||!data.ballots) throw new Error('bad format');
+        if(Array.isArray(data.items)){
+          data.items.forEach(it=>{
+            if(it&&it.n && !lists[cur].items.some(x=>x.n===it.n)){
+              lists[cur].items.push({n:it.n,s:null,v:it.v||null,d:it.d||null,url:it.url||null});
+            }
+          });
+          store.set('tv_lists',lists);
+        }
+        const bs=getBallots();
+        Object.entries(data.ballots).forEach(([vName,bObj])=>{
+          bs[vName]=bObj;
+          mergedVoters++;
+        });
+        saveBallots(bs);
+      });
+      $('#imodal').hidden=true;
+      syncPlaceFromVoter(voterName.trim());
+      view='res';
+      render();
+      toast(`นำเข้าบัตรโหวตสำเร็จ ${mergedVoters} รายการ`);
+    }catch(err){
+      toast('โค้ดโหวตไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง');
+    }
+  }
+
+  if(a==='additem'){
+    const url=$('#newurl').value.trim();let n=$('#newname').value.trim();
+    if(url&&!/^https:\/\/(www\.)?curseforge\.com\/minecraft\/[\w-]+\/[\w-]+/i.test(url)){toast('ลิงก์ต้องเป็นของ curseforge.com/minecraft');return}
+    if(!n&&url){n=url.split('?')[0].split('/').filter(Boolean).pop().replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase())}
+    if(!n){toast('ใส่ลิงก์หรือชื่อก่อน');return}
+    if(lists[cur].items.some(i=>i.n===n)){toast('มีไอเทมชื่อนี้แล้ว');return}
+    const f=$('#newimg').files[0];
+    const done=img=>{pendingImg=null;lists[cur].items.push({n,s:null,img,url:url||null});store.set('tv_lists',lists);render();toast('เพิ่มแล้ว')};
+    if(!f) return done(pendingImg);
+    toImg(f,done);
+  }
+
+  if(a==='newlist'){
+    $('#main').innerHTML=`<div class="card"><h2>สร้างลิสต์ใหม่</h2><input type="text" id="ln" placeholder="ชื่อลิสต์ เช่น เกมมือถือ, Mod Skyrim" style="width:100%"><textarea id="li" placeholder="ใส่ไอเทมบรรทัดละ 1 อย่าง"></textarea><div class="row"><button class="pri" data-act="savelist">สร้างลิสต์</button><button data-act="cancel">ยกเลิก</button></div></div>`;
+  }
+  if(a==='cancel') render();
+  if(a==='edit') openEdit(t.dataset.id);
+  if(a==='closeedit'){$('#modal').hidden=true}
+  if(a==='closedetail'){$('#dmodal').hidden=true}
+  if(a==='saveedit'){
+    const it=lists[cur].items.find(i=>i.n===editId);
+    if(it){
+      it.v=$('#ev').value.trim()||null;
+      it.d=$('#ed').value.trim()||null;
+      store.set('tv_lists',lists);
+    }
+    $('#modal').hidden=true;
+    sel=null;
+    render();
+    toast('บันทึกรายละเอียดแล้ว');
+  }
+  if(a==='savelist'){
+    const name=$('#ln').value.trim(),its=[...new Set($('#li').value.split('\n').map(s=>s.trim()).filter(Boolean))];
+    if(!name||its.length<2){toast('ใส่ชื่อลิสต์และไอเทมอย่างน้อย 2 อย่าง');return}
+    const id='c'+Date.now();
+    lists[id]={name,items:its.map(n=>({n,s:null}))};
+    store.set('tv_lists',lists);
+    cur=id;place={};compareBase='';confirmAct=null;view='vote';render();
+  }
+});
+
+document.addEventListener('paste',e=>{
+  const f=[...((e.clipboardData&&e.clipboardData.files)||[])].find(x=>x.type.startsWith('image/'));
+  if(!f||!$('#newname')) return;
+  e.preventDefault();
+  toImg(f,d=>{pendingImg=d;toast('วางรูปแล้ว กด เพิ่ม ได้เลย')});
+});
+
+render();
+</script>
+</body>
+</html>
