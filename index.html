@@ -102,8 +102,9 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 </div>
 <div class="toast" id="toast"></div>
 
-<!-- Modal แก้ไขรายละเอียด / ลบไอเทมรายตัว -->
-<div class="modal" id="modal" hidden><div class="card" style="margin:0;width:min(420px,92vw)"><h2 id="mh"></h2>
+<!-- Modal แก้ไขชื่อ / รายละเอียด / ลบไอเทมรายตัว -->
+<div class="modal" id="modal" hidden><div class="card" style="margin:0;width:min(420px,92vw)"><h2 id="mh">แก้ไขไอเทม</h2>
+<label for="en">ชื่อไอเทม / Mod</label><input type="text" id="en" maxlength="80" style="width:100%">
 <label for="ev">เวอร์ชันของ Mod (เช่น 1.20.1 หรือ v2.3)</label><input type="text" id="ev" maxlength="24" style="width:100%">
 <label for="ed">คำอธิบายสั้นๆ (เช่น Mod เก่า ไม่อัปเดตแล้ว, มีอัปเดตใหญ่ 2.0)</label><textarea id="ed" maxlength="200"></textarea>
 <div class="row" style="justify-content:space-between">
@@ -129,7 +130,6 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 // =========================================================================
 // [ตั้งค่า LIST MOD เริ่มต้นตรงนี้]
 // แก้ไขรายชื่อด้านล่างได้เลย หรือจัดในหน้าเว็บแล้วกด "คัดลอกโค้ดตั้งต้น" มาวางทับส่วนนี้
-// รูปแบบแต่ละรายการ: { n: 'ชื่อ Mod', v: 'เวอร์ชัน (ไม่ใส่ก็ได้)', d: 'คำอธิบาย (ไม่ใส่ก็ได้)', url: 'ลิงก์ CurseForge (ไม่ใส่ก็ได้)' }
 // =========================================================================
 const DEFAULT_LISTS = {
   mc: {
@@ -165,7 +165,6 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
 
-// โหลดและผสานข้อมูลเริ่มต้นจาก DEFAULT_LISTS
 let lists=store.get('tv_lists',null);
 const defSig=String(hash(JSON.stringify(DEFAULT_LISTS)));
 if(!lists || !Object.keys(lists).length){
@@ -173,7 +172,6 @@ if(!lists || !Object.keys(lists).length){
   store.set('tv_lists',lists);
   localStorage.setItem('tv_def_sig',defSig);
 }else if(localStorage.getItem('tv_def_sig')!==defSig){
-  // หากเจ้าของเว็บอัปเดต DEFAULT_LISTS ในโค้ด ให้เติมรายการใหม่เข้าเครื่องผู้ใช้ให้อัตโนมัติ
   Object.entries(DEFAULT_LISTS).forEach(([k,defList])=>{
     if(!lists[k]){
       lists[k]=JSON.parse(JSON.stringify(defList));
@@ -199,7 +197,6 @@ let compareBase='';
 let confirmAct=null;
 let confirmTimer=null;
 
-// บีบอัดและถอดรหัสข้อมูลสำหรับใส่ใน URL (#tv=...)
 function bytesToB64Url(bytes){
   let bin='';
   for(let i=0;i<bytes.length;i++) bin+=String.fromCharCode(bytes[i]);
@@ -226,7 +223,6 @@ async function encodePayload(obj){
 }
 async function decodePayload(raw){
   let s=raw.trim();
-  // รองรับกรณีวางทั้งลิงก์เต็มๆ ที่มี #tv=...
   const hashIdx=s.indexOf('#tv=');
   if(hashIdx!==-1) s=s.slice(hashIdx+4);
   s=s.replace(/^tv=/,'');
@@ -429,7 +425,7 @@ function voteView(){
   <div class="board">${board}</div>
   <div id="info" class="info"></div>
   <div class="pool-h">
-    <div><b>ไอเทมที่ยังไม่จัด (${unplaced.length})</b> <span style="margin-left:6px">ลากไปวาง หรือแตะไอเทมแล้วแตะแถวที่ต้องการ • คลิกขวาเพื่อแก้/ลบ</span></div>
+    <div><b>ไอเทมที่ยังไม่จัด (${unplaced.length})</b> <span style="margin-left:6px">ลากไปวาง หรือแตะไอเทมแล้วแตะแถวที่ต้องการ • คลิกขวาเพื่อแก้ชื่อ/ลบ</span></div>
     ${unplaced.length?`<button type="button" class="sm ${isConfirmingUnplaced?'danger-solid':'danger'}" data-act="delunplaced">${isConfirmingUnplaced?`ยืนยันลบ ${unplaced.length} รายการออกจากลิสต์?`:`ลบที่ยังไม่จัดทั้งหมด (${unplaced.length})`}</button>`:''}
   </div>
   <div class="pool drop" data-tier="">${pool}</div>
@@ -642,7 +638,10 @@ function openModDetail(id){
             : `ยังไม่มีใครโหวตไอเทมนี้`}
         </div>
       </div>
-      <button class="sm" data-act="closedetail">ปิด</button>
+      <div class="row">
+        <button class="sm" data-act="editfromdetail" data-id="${esc(it.n)}">แก้ไขชื่อ/รายละเอียด</button>
+        <button class="sm" data-act="closedetail">ปิด</button>
+      </div>
     </div>
     ${it.d?`<p style="margin:8px 0;font-size:14px">${esc(it.d)}</p>`:''}
     ${it.url?`<p style="margin:6px 0"><a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent);font-size:13px">เปิดหน้า CurseForge ↗</a></p>`:''}
@@ -659,13 +658,14 @@ function showInfo(){
   const el=$('#info');
   if(!el) return;
   const it=sel&&lists[cur].items.find(i=>i.n===sel);
-  el.innerHTML=it?`<b>${esc(it.n)}</b>${it.v?`<span class="vb">${esc(it.v)}</span>`:''}<button class="sm" data-act="edit" data-id="${esc(it.n)}">แก้ไขรายละเอียด / ลบ</button>${it.d?`<div>${esc(it.d)}</div>`:''}`:'';
+  el.innerHTML=it?`<b>${esc(it.n)}</b>${it.v?`<span class="vb">${esc(it.v)}</span>`:''}<button class="sm" data-act="edit" data-id="${esc(it.n)}">แก้ไขชื่อ / รายละเอียด / ลบ</button>${it.d?`<div>${esc(it.d)}</div>`:''}`:'';
 }
 function openEdit(id){
   const it=lists[cur].items.find(i=>i.n===id);
   if(!it) return;
   editId=id;
-  $('#mh').textContent=it.n;
+  $('#mh').textContent='แก้ไขไอเทม';
+  $('#en').value=it.n||'';
   $('#ev').value=it.v||'';
   $('#ed').value=it.d||'';
   const delBtn=$('#btn-delone');
@@ -675,7 +675,52 @@ function openEdit(id){
     delBtn.textContent='ลบไอเทมนี้';
   }
   $('#modal').hidden=false;
-  $('#ev').focus();
+  $('#en').focus();
+  $('#en').select();
+}
+
+function saveEditItem(){
+  const it=lists[cur].items.find(i=>i.n===editId);
+  if(!it){$('#modal').hidden=true;return;}
+  const newName=$('#en').value.trim();
+  if(!newName){
+    toast('กรุณาใส่ชื่อไอเทม');
+    $('#en').focus();
+    return;
+  }
+  if(newName!==editId && lists[cur].items.some(i=>i.n===newName)){
+    toast('มีไอเทมชื่อนี้อยู่ในลิสต์แล้ว');
+    $('#en').focus();
+    return;
+  }
+  const oldName=editId;
+  it.n=newName;
+  it.v=$('#ev').value.trim()||null;
+  it.d=$('#ed').value.trim()||null;
+  store.set('tv_lists',lists);
+
+  if(newName!==oldName){
+    if(place[oldName]!==undefined){
+      place[newName]=place[oldName];
+      delete place[oldName];
+    }
+    const bs=getBallots();
+    let ballotsChanged=false;
+    Object.keys(bs).forEach(v=>{
+      if(bs[v][oldName]!==undefined){
+        bs[v][newName]=bs[v][oldName];
+        delete bs[v][oldName];
+        ballotsChanged=true;
+      }
+    });
+    if(ballotsChanged) saveBallots(bs);
+  }
+
+  $('#modal').hidden=true;
+  sel=null;
+  editId=null;
+  render();
+  toast(newName!==oldName?`เปลี่ยนชื่อเป็น "${newName}" และบันทึกแล้ว`:'บันทึกรายละเอียดแล้ว');
 }
 
 function copyText(txt,msg){
@@ -717,6 +762,10 @@ document.addEventListener('keydown',e=>{
     $('#modal').hidden=true;
     $('#dmodal').hidden=true;
     $('#imodal').hidden=true;
+  }
+  if(e.key==='Enter' && !$('#modal').hidden && (e.target.id==='en' || e.target.id==='ev')){
+    e.preventDefault();
+    saveEditItem();
   }
 });
 document.addEventListener('input',e=>{
@@ -957,20 +1006,10 @@ document.addEventListener('click',async e=>{
   }
   if(a==='cancel') render();
   if(a==='edit') openEdit(t.dataset.id);
+  if(a==='editfromdetail'){$('#dmodal').hidden=true;openEdit(t.dataset.id)}
   if(a==='closeedit'){$('#modal').hidden=true}
   if(a==='closedetail'){$('#dmodal').hidden=true}
-  if(a==='saveedit'){
-    const it=lists[cur].items.find(i=>i.n===editId);
-    if(it){
-      it.v=$('#ev').value.trim()||null;
-      it.d=$('#ed').value.trim()||null;
-      store.set('tv_lists',lists);
-    }
-    $('#modal').hidden=true;
-    sel=null;
-    render();
-    toast('บันทึกรายละเอียดแล้ว');
-  }
+  if(a==='saveedit') saveEditItem();
   if(a==='savelist'){
     const name=$('#ln').value.trim(),its=[...new Set($('#li').value.split('\n').map(s=>s.trim()).filter(Boolean))];
     if(!name||its.length<2){toast('ใส่ชื่อลิสต์และไอเทมอย่างน้อย 2 อย่าง');return}
@@ -988,7 +1027,6 @@ document.addEventListener('paste',e=>{
   toImg(f,d=>{pendingImg=d;toast('วางรูปแล้ว กด เพิ่ม ได้เลย')});
 });
 
-// เริ่มต้นระบบและตรวจสอบว่าเปิดมาจากลิงก์แชร์ (#tv=...) หรือไม่
 (async function init(){
   if(location.hash && location.hash.startsWith('#tv=')){
     try{
