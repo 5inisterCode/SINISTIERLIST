@@ -58,10 +58,9 @@ input[type=text],textarea,select{background:var(--bg);border:1px solid var(--lin
 input[type=text]{flex:1;min-width:150px}
 textarea{width:100%;min-height:80px;margin:8px 0}
 .note{color:var(--muted);font-size:13px;margin:6px 0 0}
-.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:9px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:92vw;text-align:center}
 .toast.show{opacity:1}
 
-/* Group Voting Additions */
 .voter-box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:12px;display:flex;flex-direction:column;gap:8px}
 .v-pills{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .v-pill{display:inline-flex;align-items:center;gap:5px;background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px;cursor:pointer}
@@ -91,6 +90,7 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 <div class="wrap">
 <header>
   <h1><b>Tier</b>Vote</h1>
+  <button class="sm" data-act="sharelist" title="สร้างลิงก์ส่งให้เพื่อนเปิดเข้ามาโหวตได้ทันที">🔗 แชร์ลิงก์ลิสต์นี้</button>
   <button id="theme" aria-label="สลับโหมดมืด/สว่าง">🌓</button>
 </header>
 <div class="tabs" role="tablist">
@@ -119,13 +119,32 @@ textarea{width:100%;min-height:80px;margin:8px 0}
 
 <!-- Modal นำเข้าโค้ดโหวตเพื่อน -->
 <div class="modal" id="imodal" hidden><div class="card" style="margin:0;width:min(480px,94vw)">
-<h2>นำเข้าบัตรโหวตจากเพื่อน</h2>
-<p class="note" style="margin-top:0">วางโค้ดที่เพื่อนกด "คัดลอกโค้ดบัตร" ส่งมาให้ (วางซ้อนกันหลายบรรทัดเพื่อนำเข้าหลายคนพร้อมกันได้ ระบบจะอัปเดตทับตามชื่อคนอัตโนมัติ)</p>
-<textarea id="imp-txt" placeholder="วางโค้ดโหวตที่นี่..." style="min-height:110px"></textarea>
-<div class="row"><button class="pri" data-act="doimport">นำเข้าบัตรโหวต</button><button data-act="closeimp">ยกเลิก</button></div>
+<h2>นำเข้าลิงก์ หรือ โค้ดบัตรโหวต</h2>
+<p class="note" style="margin-top:0">วางลิงก์แชร์ หรือโค้ดโหวตที่เพื่อนส่งมาให้ (วางซ้อนกันหลายบรรทัดเพื่อรวมผลหลายคนพร้อมกันได้)</p>
+<textarea id="imp-txt" placeholder="วางลิงก์ https://.../#tv=... หรือโค้ด TV1:... ที่นี่" style="min-height:110px"></textarea>
+<div class="row"><button class="pri" data-act="doimport">นำเข้าข้อมูล</button><button data-act="closeimp">ยกเลิก</button></div>
 </div></div>
 
 <script>
+// =========================================================================
+// [ตั้งค่า LIST MOD เริ่มต้นตรงนี้]
+// แก้ไขรายชื่อด้านล่างได้เลย หรือจัดในหน้าเว็บแล้วกด "คัดลอกโค้ดตั้งต้น" มาวางทับส่วนนี้
+// รูปแบบแต่ละรายการ: { n: 'ชื่อ Mod', v: 'เวอร์ชัน (ไม่ใส่ก็ได้)', d: 'คำอธิบาย (ไม่ใส่ก็ได้)', url: 'ลิงก์ CurseForge (ไม่ใส่ก็ได้)' }
+// =========================================================================
+const DEFAULT_LISTS = {
+  mc: {
+    name: 'Mod Minecraft',
+    items: [
+      { n: 'Linggango', url: 'https://www.curseforge.com/minecraft/modpacks/linggango' },
+      { n: 'Create', v: '1.20.1', d: 'สายเครื่องจักรกลและสายพานลำเลียง', url: 'https://www.curseforge.com/minecraft/mc-mods/create' },
+      { n: 'Ars Nouveau', v: '1.20.1', d: 'สายเวทมนตร์คราฟต์คาถาเอง', url: 'https://www.curseforge.com/minecraft/mc-mods/ars-nouveau' },
+      { n: 'Applied Energistics 2', v: '1.20.1', d: 'ระบบเก็บของและออโต้คราฟต์', url: 'https://www.curseforge.com/minecraft/mc-mods/applied-energistics-2' },
+      { n: 'Sodium', v: '1.20.1', d: 'เพิ่ม FPS ลื่นๆ', url: 'https://www.curseforge.com/minecraft/mc-mods/sodium' }
+    ]
+  }
+};
+// =========================================================================
+
 const TIERS=[
   {k:'S',c:'#ff7f7f',v:5},
   {k:'A',c:'#ffbf7f',v:4},
@@ -142,10 +161,34 @@ const store={
   set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){toast('พื้นที่เก็บข้อมูลเต็ม บันทึกไม่ได้')}}
 };
 
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
+
+// โหลดและผสานข้อมูลเริ่มต้นจาก DEFAULT_LISTS
 let lists=store.get('tv_lists',null);
-if(!lists||!Object.keys(lists).length){
-  lists={mc:{name:'Mod Minecraft',items:[{n:'Linggango',s:null,url:'https://www.curseforge.com/minecraft/modpacks/linggango'}]}};
+const defSig=String(hash(JSON.stringify(DEFAULT_LISTS)));
+if(!lists || !Object.keys(lists).length){
+  lists=JSON.parse(JSON.stringify(DEFAULT_LISTS));
+  store.set('tv_lists',lists);
+  localStorage.setItem('tv_def_sig',defSig);
+}else if(localStorage.getItem('tv_def_sig')!==defSig){
+  // หากเจ้าของเว็บอัปเดต DEFAULT_LISTS ในโค้ด ให้เติมรายการใหม่เข้าเครื่องผู้ใช้ให้อัตโนมัติ
+  Object.entries(DEFAULT_LISTS).forEach(([k,defList])=>{
+    if(!lists[k]){
+      lists[k]=JSON.parse(JSON.stringify(defList));
+    }else{
+      defList.items.forEach(it=>{
+        if(!lists[k].items.some(x=>x.n===it.n)){
+          lists[k].items.push({...it});
+        }
+      });
+    }
+  });
+  store.set('tv_lists',lists);
+  localStorage.setItem('tv_def_sig',defSig);
 }
+
 let cur=Object.keys(lists)[0];
 let view='vote';
 let sel=null;
@@ -156,9 +199,97 @@ let compareBase='';
 let confirmAct=null;
 let confirmTimer=null;
 
-const $=s=>document.querySelector(s);
-const esc=s=>String(s).replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
-const hash=s=>[...s].reduce((a,c)=>(a*31+c.charCodeAt(0))>>>0,7);
+// บีบอัดและถอดรหัสข้อมูลสำหรับใส่ใน URL (#tv=...)
+function bytesToB64Url(bytes){
+  let bin='';
+  for(let i=0;i<bytes.length;i++) bin+=String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function b64UrlToBytes(str){
+  let b64=str.replace(/-/g,'+').replace(/_/g,'/');
+  while(b64.length%4) b64+='=';
+  const bin=atob(b64);
+  const bytes=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  return bytes;
+}
+async function encodePayload(obj){
+  const json=JSON.stringify(obj);
+  if(typeof CompressionStream!=='undefined'){
+    try{
+      const stream=new Blob([json]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      const buf=await new Response(stream).arrayBuffer();
+      return 'z'+bytesToB64Url(new Uint8Array(buf));
+    }catch(e){}
+  }
+  return 'u'+bytesToB64Url(new TextEncoder().encode(json));
+}
+async function decodePayload(raw){
+  let s=raw.trim();
+  // รองรับกรณีวางทั้งลิงก์เต็มๆ ที่มี #tv=...
+  const hashIdx=s.indexOf('#tv=');
+  if(hashIdx!==-1) s=s.slice(hashIdx+4);
+  s=s.replace(/^tv=/,'');
+  if(s.startsWith('TV1:')){
+    return JSON.parse(decodeURIComponent(escape(atob(s.slice(4)))));
+  }
+  const mode=s[0];
+  const bytes=b64UrlToBytes(s.slice(1));
+  if(mode==='z' && typeof DecompressionStream!=='undefined'){
+    const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    const text=await new Response(stream).text();
+    return JSON.parse(text);
+  }
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+function buildCompactItems(items){
+  return items.map(i=>{
+    const o={n:i.n};
+    if(i.v) o.v=i.v;
+    if(i.d) o.d=i.d;
+    if(i.url) o.url=i.url;
+    if(i.img && /^https?:\/\//i.test(i.img)) o.img=i.img;
+    return o;
+  });
+}
+
+function applyImportedPayload(data,switchTab=true){
+  if(!data || !data.listName || !Array.isArray(data.items)) throw new Error('invalid payload');
+  const targetId=data.listId || ('s'+hash(data.listName));
+  if(!lists[targetId]){
+    lists[targetId]={name:data.listName,items:[]};
+  }else{
+    lists[targetId].name=data.listName;
+  }
+  data.items.forEach(it=>{
+    if(!it || !it.n) return;
+    const exist=lists[targetId].items.find(x=>x.n===it.n);
+    if(!exist){
+      lists[targetId].items.push({n:it.n,v:it.v||null,d:it.d||null,url:it.url||null,img:it.img||null});
+    }else{
+      if(it.v && !exist.v) exist.v=it.v;
+      if(it.d && !exist.d) exist.d=it.d;
+      if(it.url && !exist.url) exist.url=it.url;
+    }
+  });
+  store.set('tv_lists',lists);
+
+  let voteCount=0;
+  if(data.ballots && typeof data.ballots==='object'){
+    const bs=getBallots(targetId);
+    Object.entries(data.ballots).forEach(([vName,bObj])=>{
+      if(vName && bObj && typeof bObj==='object'){
+        bs[vName]=bObj;
+        voteCount++;
+      }
+    });
+    saveBallots(bs,targetId);
+  }
+  cur=targetId;
+  if(switchTab && voteCount>0) view='res';
+  return {targetId,voteCount,listName:data.listName};
+}
 
 function askConfirm(key,onConfirmed){
   if(confirmAct===key){
@@ -228,7 +359,6 @@ function syncPlaceFromVoter(name){
     });
   }
 }
-syncPlaceFromVoter(voterName.trim());
 
 function toImg(f,cb){
   const r=new FileReader();
@@ -251,7 +381,7 @@ function toast(m){
   const t=$('#toast');
   t.textContent=m;
   t.classList.add('show');
-  setTimeout(()=>t.classList.remove('show'),2000);
+  setTimeout(()=>t.classList.remove('show'),2600);
 }
 
 function tierBadge(k){
@@ -306,12 +436,16 @@ function voteView(){
   <div class="row" style="margin-top:14px">
     <button class="pri" data-act="submit">${alreadyVoted?'อัปเดตบัตรโหวตของฉัน':'ส่งโหวต'}</button>
     <button data-act="reset">ล้างกระดาน</button>
-    ${alreadyVoted?`<button data-act="copyballot">คัดลอกโค้ดบัตรของฉัน</button>`:''}
-    <button data-act="openimp">นำเข้าโค้ดเพื่อน</button>
+    ${alreadyVoted?`<button data-act="sharemy">🔗 แชร์ลิงก์พร้อมโหวตของฉัน</button>`:''}
+    <button data-act="openimp">นำเข้าลิงก์/โค้ดเพื่อน</button>
   </div>
-  <div class="card"><h2>เพิ่มไอเทมในลิสต์ "${esc(lists[cur].name)}"</h2>
+  <div class="card">
+    <h2>เพิ่มไอเทมในลิสต์ "${esc(lists[cur].name)}"</h2>
     <div class="row"><input type="text" id="newurl" placeholder="วางลิงก์ CurseForge (mc-mods หรือ modpacks)" style="flex-basis:100%"><input type="text" id="newname" placeholder="ชื่อ (เว้นว่างได้ จะดึงจากลิงก์)"><input type="file" id="newimg" accept="image/*"><button class="pri" data-act="additem">เพิ่ม</button></div>
-    <p class="note">ใส่รูปได้ 2 วิธี: เลือกไฟล์ หรือคัดลอกรูปจากหน้า CurseForge (คลิกขวา › Copy image) แล้วกด Ctrl+V บนหน้านี้</p>
+    <div class="row" style="justify-content:space-between;margin-top:8px">
+      <p class="note" style="margin:0">คัดลอกรูปจากหน้า CurseForge แล้วกด Ctrl+V บนหน้านี้ได้</p>
+      <button type="button" class="sm" data-act="copydefault">คัดลอกโค้ดตั้งต้น (สำหรับใส่ index.html)</button>
+    </div>
   </div>`;
 }
 
@@ -384,10 +518,10 @@ function resView(){
   const rosterHtml=`
   <div class="voter-box">
     <div class="row" style="justify-content:space-between">
-      <div><b>โหวตแล้วทั้งหมด ${voters.length} คน</b> <span class="note" style="margin-left:4px">(กดที่การ์ด Mod ด้านล่างเพื่อดูว่าใครให้เทียร์อะไร)</span></div>
+      <div><b>โหวตแล้วทั้งหมด ${voters.length} คน</b> <span class="note" style="margin-left:4px">(กดที่การ์ด Mod เพื่อดูว่าใครให้เทียร์อะไร)</span></div>
       <div class="row">
-        ${voters.length?`<button class="sm" data-act="copyall">คัดลอกโค้ดโหวตทั้งกลุ่ม</button>`:''}
-        <button class="sm" data-act="openimp">นำเข้าโค้ดเพื่อน</button>
+        ${voters.length?`<button class="sm pri" data-act="shareall">🔗 แชร์ลิงก์พร้อมผลโหวต</button>`:''}
+        <button class="sm" data-act="openimp">นำเข้าลิงก์/โค้ดเพื่อน</button>
       </div>
     </div>
     ${voters.length
@@ -544,13 +678,6 @@ function openEdit(id){
   $('#ev').focus();
 }
 
-function encodePayload(obj){
-  return 'TV1:'+btoa(unescape(encodeURIComponent(JSON.stringify(obj))));
-}
-function decodePayload(str){
-  const clean=str.trim().replace(/^TV1:/,'');
-  return JSON.parse(decodeURIComponent(escape(atob(clean))));
-}
 function copyText(txt,msg){
   if(navigator.clipboard&&navigator.clipboard.writeText){
     navigator.clipboard.writeText(txt).then(()=>toast(msg)).catch(()=>fallbackCopy(txt,msg));
@@ -561,6 +688,21 @@ function fallbackCopy(txt,msg){
   ta.value=txt;document.body.appendChild(ta);ta.select();
   try{document.execCommand('copy');toast(msg)}catch(e){toast('คัดลอกไม่สำเร็จ')}
   ta.remove();
+}
+
+async function copyShareUrl(ballotsObj,label){
+  const payload={
+    listId:cur,
+    listName:lists[cur].name,
+    items:buildCompactItems(lists[cur].items)
+  };
+  if(ballotsObj && Object.keys(ballotsObj).length){
+    payload.ballots=ballotsObj;
+  }
+  const token=await encodePayload(payload);
+  const baseUrl=location.origin==='null' ? 'TierVote.html' : (location.origin+location.pathname);
+  const fullUrl=baseUrl+'#tv='+token;
+  copyText(fullUrl,`คัดลอกลิงก์ (${label}) แล้ว! ส่งให้เพื่อนเปิดได้เลย`);
 }
 
 document.addEventListener('contextmenu',e=>{
@@ -616,7 +758,7 @@ document.addEventListener('drop',e=>{
   if(d&&view==='vote'){e.preventDefault();move(e.dataTransfer.getData('text/plain'),d.dataset.tier)}
 });
 
-document.addEventListener('click',e=>{
+document.addEventListener('click',async e=>{
   const t=e.target;
   if(t.id==='modal'){$('#modal').hidden=true;return}
   if(t.id==='dmodal'){$('#dmodal').hidden=true;return}
@@ -747,28 +889,29 @@ document.addEventListener('click',e=>{
     toast(isUpdate?`อัปเดตบัตรโหวตของ ${name} แล้ว`:`บันทึกโหวตของ ${name} แล้ว`);
   }
 
-  if(a==='copyballot'){
+  if(a==='sharelist'){
+    await copyShareUrl(null,`ลิสต์ "${lists[cur].name}" ${lists[cur].items.length} รายการ`);
+  }
+
+  if(a==='sharemy'){
     const name=voterName.trim();
     const bs=getBallots();
     if(!name||!bs[name]){toast('ไม่พบบัตรโหวตของชื่อนี้');return}
-    const code=encodePayload({
-      listId:cur,
-      listName:lists[cur].name,
-      items:lists[cur].items.map(i=>({n:i.n,v:i.v||null,d:i.d||null,url:i.url||null})),
-      ballots:{[name]:bs[name]}
-    });
-    copyText(code,`คัดลอกโค้ดบัตรของ ${name} แล้ว ส่งให้เพื่อนได้เลย!`);
+    await copyShareUrl({[name]:bs[name]},`บัตรโหวตของ ${name}`);
   }
 
-  if(a==='copyall'){
+  if(a==='shareall'){
     const bs=getBallots();
-    const code=encodePayload({
-      listId:cur,
-      listName:lists[cur].name,
-      items:lists[cur].items.map(i=>({n:i.n,v:i.v||null,d:i.d||null,url:i.url||null})),
-      ballots:bs
+    await copyShareUrl(bs,`ผลโหวตรวม ${Object.keys(bs).length} คน`);
+  }
+
+  if(a==='copydefault'){
+    const cleanLists={};
+    Object.entries(lists).forEach(([k,v])=>{
+      cleanLists[k]={name:v.name,items:buildCompactItems(v.items)};
     });
-    copyText(code,`คัดลอกโค้ดผลโหวตทั้งกลุ่ม (${Object.keys(bs).length} คน) แล้ว`);
+    const snippet=`const DEFAULT_LISTS = ${JSON.stringify(cleanLists,null,2)};`;
+    copyText(snippet,'คัดลอกโค้ดตั้งต้นแล้ว! นำไปวางทับตรง DEFAULT_LISTS ใน index.html ได้เลย');
   }
 
   if(a==='openimp'){
@@ -780,34 +923,20 @@ document.addEventListener('click',e=>{
 
   if(a==='doimport'){
     const lines=$('#imp-txt').value.split(/\s+/).map(s=>s.trim()).filter(Boolean);
-    if(!lines.length){toast('กรุณาวางโค้ดโหวตก่อน');return}
-    let mergedVoters=0;
+    if(!lines.length){toast('กรุณาวางลิงก์หรือโค้ดโหวตก่อน');return}
+    let totalVotes=0;
     try{
-      lines.forEach(line=>{
-        const data=decodePayload(line);
-        if(!data||!data.ballots) throw new Error('bad format');
-        if(Array.isArray(data.items)){
-          data.items.forEach(it=>{
-            if(it&&it.n && !lists[cur].items.some(x=>x.n===it.n)){
-              lists[cur].items.push({n:it.n,s:null,v:it.v||null,d:it.d||null,url:it.url||null});
-            }
-          });
-          store.set('tv_lists',lists);
-        }
-        const bs=getBallots();
-        Object.entries(data.ballots).forEach(([vName,bObj])=>{
-          bs[vName]=bObj;
-          mergedVoters++;
-        });
-        saveBallots(bs);
-      });
+      for(const line of lines){
+        const data=await decodePayload(line);
+        const res=applyImportedPayload(data,true);
+        totalVotes+=res.voteCount;
+      }
       $('#imodal').hidden=true;
       syncPlaceFromVoter(voterName.trim());
-      view='res';
       render();
-      toast(`นำเข้าบัตรโหวตสำเร็จ ${mergedVoters} รายการ`);
+      toast(totalVotes?`นำเข้าลิสต์และบัตรโหวตสำเร็จ ${totalVotes} รายการ`:'นำเข้ารายชื่อไอเทมจากลิงก์สำเร็จแล้ว');
     }catch(err){
-      toast('โค้ดโหวตไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง');
+      toast('ลิงก์หรือโค้ดไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง');
     }
   }
 
@@ -859,7 +988,26 @@ document.addEventListener('paste',e=>{
   toImg(f,d=>{pendingImg=d;toast('วางรูปแล้ว กด เพิ่ม ได้เลย')});
 });
 
-render();
+// เริ่มต้นระบบและตรวจสอบว่าเปิดมาจากลิงก์แชร์ (#tv=...) หรือไม่
+(async function init(){
+  if(location.hash && location.hash.startsWith('#tv=')){
+    try{
+      const data=await decodePayload(location.hash.slice(4));
+      const res=applyImportedPayload(data,true);
+      history.replaceState(null,'',location.pathname+location.search);
+      syncPlaceFromVoter(voterName.trim());
+      render();
+      toast(res.voteCount
+        ? `โหลด "${res.listName}" และผลโหวต ${res.voteCount} คนจากลิงก์แล้ว`
+        : `โหลดลิสต์ "${res.listName}" จากลิงก์เรียบร้อย!`);
+      return;
+    }catch(e){
+      toast('ลิงก์แชร์ไม่สมบูรณ์ โหลดข้อมูลเริ่มต้นแทน');
+    }
+  }
+  syncPlaceFromVoter(voterName.trim());
+  render();
+})();
 </script>
 </body>
 </html>
