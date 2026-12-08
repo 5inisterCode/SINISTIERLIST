@@ -1123,7 +1123,7 @@ function resView(){
 
     modeBanner=`<div class="row" style="justify-content:space-between;margin-bottom:8px;padding:0 2px">
       <div>กำลังดูเทียร์ส่วนตัวของ <b>👤 ${esc(resBoardOwner)}</b> <span class="note">(จัดไว้ ${votedCount}/${lists[cur].items.length} รายการ)</span></div>
-      <button type="button" class="sm" data-pickvoter="${esc(resBoardOwner)}">✏️ แก้ไขกระดานของ ${esc(resBoardOwner)}</button>
+      ${isHost?`<button type="button" class="sm" data-pickvoter="${esc(resBoardOwner)}">✏️ แก้ไขกระดานของ ${esc(resBoardOwner)}</button>`:''}
     </div>`;
 
     board=TIERS.map(t=>{
