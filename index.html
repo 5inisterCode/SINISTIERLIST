@@ -1200,13 +1200,6 @@ function resView(){
   ${rosterHtml}
   ${modeBanner}
   <div class="board res-board">${board}</div>
-  ${none.length?`
-    <div class="pool-h">
-      <div><b>${resBoardOwner==='ALL'?'ยังไม่มีโหวต':`${esc(resBoardOwner)} ยังไม่ได้จัด`} (${none.length})</b> <span style="margin-left:6px">กดที่การ์ดเพื่อดูรายละเอียด</span></div>
-      ${isHost && resBoardOwner==='ALL'?`<button type="button" class="sm ${isConfirmingUnvoted?'danger-solid':'danger'}" data-act="delunvoted">${isConfirmingUnvoted?`ยืนยันลบ ${none.length} รายการที่ไม่มีโหวต?`:`ลบไอเทมที่ไม่มีโหวต (${none.length})`}</button>`:''}
-    </div>
-    <div class="pool res-board">${none.map(x=>tile(x.i)).join('')}</div>
-  `:''}
   <div class="grid-2">
     <div class="card">
       <h2>🔥 ผลที่ถกเถียงกันมากสุด</h2>
